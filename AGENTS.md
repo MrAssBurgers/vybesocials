@@ -56,8 +56,8 @@ When the user says **"do a debug"**, run the full scan (do not skip steps):
 
 ## Publishing (user instruction, November 29, 2026)
 - Send planned changes to Design Critic before coding and consider their advice. After publishing, send Design Critic the changes and verification results.
-- For every app update and every “publish” request, inspect the current GitHub/Firebase configuration, run all necessary checks and fix failures, commit descriptively, and fast-forward the configured production branch of `MrAssBurgers/vybesocials` (currently `main`). Never force-push.
-- Publishing completed, tested changes for live verification is authorized; do not ask for confirmation again.
+- For local updates, run necessary checks and keep changes on the working branch. For every explicit “publish” request, inspect GitHub/Firebase configuration, complete checks, commit descriptively, and fast-forward the configured production branch of `MrAssBurgers/vybesocials` (currently `main`). Never force-push.
+- Keep development and previews in an isolated local checkout. Do not push production main or deploy routine updates; publish only when the user explicitly asks. A publish request authorizes the full workflow without another confirmation.
 - Trigger the existing GitHub Actions Firebase Hosting deployment, monitor it to success, then verify the live production website and changed flows. Do not use Lovable for publishing.
 - Deploy modified Firebase Functions, Firestore rules and indexes only as needed, with matched source and existing data preserved. Prepare updated native builds if native iOS/Android code changes.
 - Never expose credentials, overwrite production data or publish a broken build.

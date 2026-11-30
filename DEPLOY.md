@@ -2,7 +2,7 @@
 
 The user superseded earlier Lovable publishing guidance. Production is released through the existing `.github/workflows/firebase-hosting-merge.yml` on `MrAssBurgers/vybesocials` `main`, targeting Firebase project `vybe-daaab`, live Hosting channel. Do not use Lovable to publish.
 
-Run required tests, types, lint, build and boot checks; commit descriptively and fast-forward `main`. Monitor the Hosting workflow and verify `https://vybehub.app/version.json`, the deployed entry and changed routes. A green Hosting job alone does not prove the custom domain updated. Deploy only necessary, tested backend slices and preserve production data. Native changes require a separate mobile build.
+Keep routine development and previews in the isolated local checkout. Publish only when the user explicitly asks. For that request, run required tests, types, lint, build and boot checks; commit descriptively and fast-forward `main`. Monitor the Hosting workflow and verify `https://vybehub.app/version.json`, the deployed entry and changed routes. A green Hosting job alone does not prove the custom domain updated. Deploy only necessary, tested backend slices and preserve production data. Native changes require a separate mobile build.
 
 The records below describe historical releases and outstanding backend prerequisites; their Lovable publishing steps are superseded.
 
