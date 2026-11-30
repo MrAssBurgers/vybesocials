@@ -938,14 +938,7 @@ export default function Landing({ onInviteNavigate, isInviteMode = false }: Land
     }
   };
 
-  const handleGuestBrowse = () => {
-    // Home is account-gated. The guest screen explains why and keeps the return path.
-    if (isInviteMode && onInviteNavigate) {
-      onInviteNavigate('home');
-    } else {
-      navigate('/home');
-    }
-  };
+  const handleExploreFeatures = () => navigate('/features');
 
   const authPageTitle = isLogin ? 'Welcome back' : 'Join VYBE';
   const authSubtitle = isLogin
@@ -1348,11 +1341,11 @@ export default function Landing({ onInviteNavigate, isInviteMode = false }: Land
               <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[10px] text-muted-foreground">
                 <button
                   type="button"
-                  onClick={handleGuestBrowse}
+                  onClick={handleExploreFeatures}
                   disabled={loading}
                   className="hover:text-foreground transition-colors"
                 >
-                  Preview VYBE
+                  Explore VYBE features
                 </button>
                 {isLogin && (
                   <>

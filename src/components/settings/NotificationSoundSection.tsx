@@ -78,15 +78,15 @@ export function NotificationSoundSection() {
         animate={{ opacity: 1, y: 0 }}
         className="liquid-glass-card p-4 sm:p-6"
       >
-        <div className="flex items-start gap-4 mb-6">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-primary/20 to-accent/10 ring-1 ring-primary/20 shadow-[0_4px_16px_-6px_hsl(var(--primary)/0.4)] flex items-center justify-center flex-shrink-0">
+        <div className="flex flex-wrap items-start gap-3 mb-6">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-primary/20 to-accent/10 ring-1 ring-primary/20 shadow-[0_4px_16px_-6px_hsl(var(--primary)/0.4)] hidden sm:flex items-center justify-center flex-shrink-0">
             {settings.master ? (
               <Volume2 className="w-6 h-6 text-primary" />
             ) : (
               <VolumeX className="w-6 h-6 text-muted-foreground" />
             )}
           </div>
-          <div className="flex-1">
+          <div className="flex-1 basis-32 min-w-0 break-words">
             <h3 className="font-semibold text-base mb-1">Sound Effects</h3>
             <p className="text-sm text-muted-foreground">
               Custom VYBE sound pack — DMs, likes, comments, calls & shares
@@ -107,17 +107,17 @@ export function NotificationSoundSection() {
             className="space-y-3 pt-4 border-t border-border/50"
           >
             {/* Messages */}
-            <div className="flex items-center justify-between p-3 rounded-xl bg-muted/30">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-lg bg-background flex items-center justify-center">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-muted/30">
+              <div className="flex min-w-0 flex-1 basis-32 items-center gap-3">
+                <div className="w-9 h-9 shrink-0 rounded-lg bg-background hidden sm:flex items-center justify-center">
                   <MessageCircle className="w-4 h-4 text-primary" />
                 </div>
-                <div>
-                  <p className="font-medium text-sm">Messages</p>
-                  <p className="text-xs text-muted-foreground">Receive, send & social alerts</p>
+                <div className="min-w-0 break-words">
+                  <p className="font-medium text-sm">Messages & social alerts</p>
+                  <p className="text-xs text-muted-foreground">Sent and received messages, likes and comments</p>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex shrink-0 items-center gap-2">
                 <Button
                   size="icon"
                   variant="ghost"
@@ -129,7 +129,7 @@ export function NotificationSoundSection() {
                   <Play className="h-3.5 w-3.5" />
                 </Button>
                 <Switch 
-                  aria-label="Message sounds"
+                  aria-label="Messages & social alerts"
                   checked={settings.messages} 
                   onCheckedChange={handleToggle('messages')}
                 />
@@ -137,17 +137,17 @@ export function NotificationSoundSection() {
             </div>
             
             {/* Calls */}
-            <div className="flex items-center justify-between p-3 rounded-xl bg-muted/30">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-lg bg-background flex items-center justify-center">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-muted/30">
+              <div className="flex min-w-0 flex-1 basis-32 items-center gap-3">
+                <div className="w-9 h-9 shrink-0 rounded-lg bg-background hidden sm:flex items-center justify-center">
                   <Phone className="w-4 h-4 text-primary" />
                 </div>
-                <div>
+                <div className="min-w-0 break-words">
                   <p className="font-medium text-sm">Calls</p>
                   <p className="text-xs text-muted-foreground">Incoming and outgoing call cues</p>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex shrink-0 items-center gap-2">
                 <Button
                   size="icon"
                   variant="ghost"
@@ -167,17 +167,17 @@ export function NotificationSoundSection() {
             </div>
             
             {/* UI Sounds */}
-            <div className="flex items-center justify-between p-3 rounded-xl bg-muted/30">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-lg bg-background flex items-center justify-center">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-muted/30">
+              <div className="flex min-w-0 flex-1 basis-32 items-center gap-3">
+                <div className="w-9 h-9 shrink-0 rounded-lg bg-background hidden sm:flex items-center justify-center">
                   <VybeMiniIcon size={16} showSparkles />
                 </div>
-                <div>
+                <div className="min-w-0 break-words">
                   <p className="font-medium text-sm">Interface</p>
                   <p className="text-xs text-muted-foreground">Optional taps, sharing & celebrations</p>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex shrink-0 items-center gap-2">
                 <Button
                   size="icon"
                   variant="ghost"
@@ -198,7 +198,7 @@ export function NotificationSoundSection() {
 
             <div className="p-3 rounded-xl bg-muted/30 space-y-3">
               <div className="flex items-center justify-between gap-3">
-                <div>
+                <div className="min-w-0 break-words">
                   <p className="font-medium text-sm">Overall volume</p>
                   <p className="text-xs text-muted-foreground">Fine-tune how loud effects feel</p>
                 </div>
@@ -209,6 +209,7 @@ export function NotificationSoundSection() {
               <Slider
                 value={[settings.volume]}
                 aria-label="Sound effects volume"
+                aria-valuetext={`${settings.volume} percent`}
                 min={0}
                 max={100}
                 step={1}
@@ -222,13 +223,14 @@ export function NotificationSoundSection() {
               {settings.volume === 0 && <p className="text-xs text-muted-foreground">Volume is muted. Raise it to hear a preview.</p>}
             </div>
 
+            {!settings.messages && <p className="text-xs text-muted-foreground">Enable Messages & social alerts to preview like and comment sounds.</p>}
             {/* Social previews */}
-            <div className="grid grid-cols-2 gap-2 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                className="text-xs"
+                className="text-xs whitespace-normal h-auto min-h-9 py-2"
                 disabled={!settings.messages || settings.volume === 0}
                 onClick={() => handlePreview('like')}
               >
@@ -238,7 +240,7 @@ export function NotificationSoundSection() {
                 type="button"
                 variant="outline"
                 size="sm"
-                className="text-xs"
+                className="text-xs whitespace-normal h-auto min-h-9 py-2"
                 disabled={!settings.messages || settings.volume === 0}
                 onClick={() => handlePreview('comment')}
               >
@@ -266,16 +268,16 @@ export function NotificationSoundSection() {
         <Collapsible open={customTonesOpen} onOpenChange={setCustomTonesOpen}>
           <CollapsibleTrigger asChild>
             <button className="w-full liquid-glass-card p-4 sm:p-6 flex items-center gap-4 hover:bg-muted/5 transition-colors">
-              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-accent/20 to-primary/10 ring-1 ring-accent/20 shadow-[0_4px_16px_-6px_hsl(var(--accent)/0.4)] flex items-center justify-center flex-shrink-0">
+              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-accent/20 to-primary/10 ring-1 ring-accent/20 shadow-[0_4px_16px_-6px_hsl(var(--accent)/0.4)] hidden sm:flex items-center justify-center flex-shrink-0">
                 <Music className="w-6 h-6 text-accent-foreground" />
               </div>
-              <div className="flex-1 text-left">
+              <div className="flex-1 min-w-0 break-words text-left">
                 <h3 className="font-semibold text-base mb-1">Custom Tones</h3>
                 <p className="text-sm text-muted-foreground">
                   Upload your own ringtones and message sounds
                 </p>
               </div>
-              <ChevronDown className={`w-5 h-5 text-muted-foreground transition-transform ${customTonesOpen ? 'rotate-180' : ''}`} />
+              <ChevronDown className={`w-5 h-5 shrink-0 text-muted-foreground transition-transform ${customTonesOpen ? 'rotate-180' : ''}`} />
             </button>
           </CollapsibleTrigger>
           

@@ -133,11 +133,10 @@ export function CookieConsentBanner() {
                 <Cookie className="w-4 h-4 text-primary" />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-foreground">Essential storage only</p>
+                <p className="text-sm font-semibold text-foreground">Storage & privacy</p>
                 <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                  VYBE uses essential storage to keep you signed in. We do not use advertising cookies
-                  or track you across other companies&apos; apps or websites unless you later allow
-                  that in your browser settings.{' '}
+                  VYBE uses storage for sign-in, preferences and offline content. Continue with ad
+                  personalization off. You can change it in Settings → Privacy → Ad Privacy.{' '}
                   <Link to="/cookies" className="text-primary hover:underline" onClick={() => setVisible(false)}>
                     Learn about our cookie policy
                   </Link>
@@ -156,7 +155,7 @@ export function CookieConsentBanner() {
                 onClick={() => persist('declined')}
                 className="flex-1 px-3 py-2 rounded-xl text-xs font-medium border border-border text-muted-foreground hover:bg-muted transition-colors"
               >
-                Continue
+                Continue without personalized ads
               </button>
             </div>
           </div>

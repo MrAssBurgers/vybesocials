@@ -5,7 +5,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { usePageMeta } from '@/hooks/usePageMeta';
 
 const CONTACT_EMAIL = 'vybesocial.info@gmail.com';
-const EFFECTIVE_DATE = 'February 16, 2026';
+const EFFECTIVE_DATE = 'November 29, 2026';
 
 export default function CookiePolicyPage() {
   const navigate = useNavigate();
@@ -60,8 +60,8 @@ export default function CookiePolicyPage() {
                 <li><strong>Notification settings</strong> — Sound and vibration preferences</li>
               </ul>
 
-              <h3 className="text-base font-medium text-foreground mt-4">Analytics Cookies</h3>
-              <p>These help us understand how users interact with VYBE so we can improve the platform.</p>
+              <h3 className="text-base font-medium text-foreground mt-4">Diagnostics and Performance</h3>
+              <p>VYBE uses operational diagnostics to identify errors and performance problems. Optional crash-report sharing has its own in-app control; the storage notice is not consent to every diagnostic service.</p>
               <ul className="list-disc pl-5 space-y-1">
                 <li><strong>Usage patterns</strong> — Pages visited, features used, time spent</li>
                 <li><strong>Performance metrics</strong> — Load times and error rates</li>
@@ -87,14 +87,15 @@ export default function CookiePolicyPage() {
                 <li><strong>Stripe</strong> — Payment processing (when making purchases)</li>
                 <li><strong>Google OAuth</strong> — Sign-in with Google (only during authentication)</li>
               </ul>
-              <p>We do not use third-party advertising or tracking cookies.</p>
+              <p>The web AdSense renderer is currently disabled. Native apps may show Google ads where available. Personalized advertising requires adult eligibility and permission; non-personalized ads may still use storage and device information. See the Privacy Policy for the platform-specific controls.</p>
             </section>
 
             <section>
               <h2 className="text-lg font-semibold text-foreground">5. Managing Your Cookies</h2>
               <p>You can manage your cookie preferences in several ways:</p>
               <ul className="list-disc pl-5 space-y-1">
-                <li><strong>Cookie banner</strong> — Accept or decline non-essential cookies when first visiting VYBE</li>
+                <li><strong>Storage notice</strong> — Continue without personalized ads, or dismiss the notice to decline personalization. This is not an accept-all button</li>
+                <li><strong>Ad Privacy</strong> — Change personalization in Settings → Privacy → Ad Privacy; native apps also use the applicable device tracking controls</li>
                 <li><strong>Browser settings</strong> — Most browsers allow you to block or delete cookies</li>
                 <li><strong>Device settings</strong> — Mobile devices offer cookie controls in system settings</li>
               </ul>
@@ -103,7 +104,7 @@ export default function CookiePolicyPage() {
 
             <section>
               <h2 className="text-lg font-semibold text-foreground">6. Data Retention</h2>
-              <p>Session cookies are deleted when you close your browser. Persistent cookies and local storage data are retained for up to 12 months, or until you clear your browser data or delete your account.</p>
+              <p>Storage lifetimes vary. Sign-in persistence, saved preferences and offline caches can remain across browser restarts until cleared or replaced. We do not enforce a single 12-month expiry for all local storage. Clearing site data removes local copies and may sign you out; it does not itself delete your server account. Account-deletion requests and support review are described in the Privacy Policy.</p>
             </section>
 
             <section>

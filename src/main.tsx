@@ -2,7 +2,7 @@ import "./lib/idleCallbackPolyfill";
 import "./lib/foregroundReadPhase";
 import "./lib/bootstrapAuthStorage";
 
-import { createRoot } from "react-dom/client";
+import { createRoot, type Root } from "react-dom/client";
 import { StrictMode } from "react";
 import "./index.css";
 import "./styles/repaint-guard.css";
@@ -49,6 +49,11 @@ import { installNativeLifecycleEvents } from "./lib/nativeLifecycleEvents";
 
 // Install before native callbacks and account/playback listeners start.
 installNativeLifecycleEvents();
+
+import { claimAppBoot } from "./lib/appBootOwner";
+
+function startOwnedApp() {
+let appRoot: Root | undefined;
 
 // Mark eval BEFORE any native patches — Despia Android previously threw on
 // location.assign and never reached this flag (splash stuck forever).
@@ -267,7 +272,7 @@ function renderVybeApp() {
     throw new Error("Missing #root mount node");
   }
 
-  const root = createRoot(rootEl);
+  const root = appRoot ??= createRoot(rootEl);
 
   if (isMaintenanceMode()) {
     root.render(
@@ -334,10 +339,15 @@ try {
   try {
     const rootEl = document.getElementById("root");
     if (rootEl) {
-      createRoot(rootEl).render(<BootRecoveryScreen error={error} />);
+      (appRoot ??= createRoot(rootEl)).render(<BootRecoveryScreen error={error} />);
       markBootComplete();
     }
   } catch (fallbackError) {
     console.error("[VYBE] Boot recovery render failed:", fallbackError);
   }
 }
+
+}
+
+// Both URLs can finish downloading together. Only the first may mount or initialize.
+if (claimAppBoot()) startOwnedApp();

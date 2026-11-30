@@ -37,6 +37,8 @@ function OrbitOrb({
       whileHover={{ scale: 1.05, y: -2 }}
       whileTap={{ scale: 0.95 }}
       onClick={onClick}
+      aria-label={community ? `Open ${community.name}` : "All communities"}
+      aria-pressed={isSelected}
       className="relative flex flex-col items-center gap-1 shrink-0"
     >
       <span

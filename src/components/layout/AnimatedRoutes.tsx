@@ -96,7 +96,8 @@ const VideoBrowse = lazy(() => import("@/pages/VideoBrowse"));
 const ClipsViewer = lazy(() => import("@/pages/ClipsViewer"));
 const Privacy = lazy(() => import("@/pages/Privacy"));
 const Terms = lazy(() => import("@/pages/Terms"));
-const CookiePolicy = lazy(() => import("@/pages/CookiePolicy"));
+// Keep the storage policy available without another deploy-sensitive chunk fetch.
+import CookiePolicy from "@/pages/CookiePolicy";
 const ChildSafety = lazy(() => import("@/pages/ChildSafety"));
 const DeleteAccount = lazy(() => import("@/pages/DeleteAccount"));
 const Features = lazy(() => import("@/pages/Features"));
@@ -302,6 +303,7 @@ export function AnimatedRoutes() {
             <Route path="/events" element={<ProtectedRoute><Events /></ProtectedRoute>} />
             <Route path="/events/new" element={<ProtectedRoute><CreateEvent /></ProtectedRoute>} />
             <Route path="/admin" element={<ProtectedRoute><AdminDashboard /></ProtectedRoute>} />
+            <Route path="/communities" element={<Navigate to="/community" replace />} />
             <Route path="/community" element={<ProtectedRoute><Community /></ProtectedRoute>} />
             <Route path="/watch" element={<ProtectedRoute><VideoBrowse /></ProtectedRoute>} />
             <Route path="/watch/:id" element={<ProtectedRoute><Watch /></ProtectedRoute>} />

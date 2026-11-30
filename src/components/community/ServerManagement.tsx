@@ -481,7 +481,7 @@ function OverviewTab({ server, name, setName, description, setDescription, isPub
               <p className="text-[10px] text-muted-foreground">{isPublic ? 'Anyone can discover & join' : 'Invite only'}</p>
             </div>
           </div>
-          <Switch checked={isPublic} onCheckedChange={setIsPublic} />
+          <Switch aria-label="Public community" checked={isPublic} onCheckedChange={setIsPublic} />
         </div>
       )}
 

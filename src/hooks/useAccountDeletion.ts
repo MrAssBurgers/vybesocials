@@ -1,3 +1,4 @@
+import { accountDeletionError } from '@/lib/accountDeletionErrors';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useVerifiedSettingsScope } from './useVerifiedSettingsScope';
 import { invokeFunction } from '@/lib/firebase/functionsService';
@@ -19,7 +20,7 @@ export async function checkedDeletionRequest(scope: Scope, input: { action: 'del
   const timeout = new Promise<never>((_,reject) => { timer=setTimeout(()=>reject(new Error('The request timed out. Refresh status before trying again.')),15000); });
   try {
     const { data, error } = await Promise.race([invokeFunction<Record<string,unknown>>('manageAccount',{...input,requestId,...scope.fields}),timeout]);
-    check(); if (error) throw new Error(error.message);
+    check(); if (error) throw new Error(accountDeletionError(error));
     if (!data || data.ok !== true || data.version !== 2 || data.ownerUid !== scope.fields.expectedOwnerUid || data.profileId !== scope.fields.expectedProfileId || data.accountCreatedAt !== scope.fields.expectedAccountCreatedAt || data.requestId !== requestId
       || data.automaticCleanup !== false || !['none','pending_review','cancelled','review_required','processing','completed'].includes(String(data.status))) throw invalid();
     const empty = ['none','review_required'].includes(String(data.status));

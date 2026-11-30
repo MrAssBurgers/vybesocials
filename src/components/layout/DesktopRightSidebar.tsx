@@ -114,7 +114,7 @@ export const DesktopRightSidebar = memo(function DesktopRightSidebar() {
   );
   const { data: friends, isLoading: friendsLoading } = useFriends();
   const { data: events, isLoading: eventsLoading } = useEvents({ upcoming: true });
-  const { data: listings, isLoading: listingsLoading } = useListings();
+  const { data: listings, isLoading: listingsLoading, isError: listingsError, refetch: retryListings, isFetching: listingsFetching } = useListings();
   const [isMuted, setIsMuted] = useState(false);
 
 
@@ -393,6 +393,13 @@ export const DesktopRightSidebar = memo(function DesktopRightSidebar() {
                 {[1, 2].map(i => (
                   <div key={i} className="h-16 rounded-xl bg-muted animate-pulse" />
                 ))}
+              </div>
+            ) : listingsError ? (
+              <div role="alert" className="p-3 rounded-xl liquid-glass-subtle space-y-2 text-xs">
+                <p>Market listings are unavailable right now.</p>
+                <Button variant="outline" size="sm" onClick={() => void retryListings()} disabled={listingsFetching}>
+                  {listingsFetching ? 'Retrying...' : 'Retry listings'}
+                </Button>
               </div>
             ) : recentListings.length > 0 ? (
               <div className="space-y-2">

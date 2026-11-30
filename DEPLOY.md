@@ -1,3 +1,13 @@
+# Current publishing workflow — November 29, 2026
+
+The user superseded earlier Lovable publishing guidance. Production is released through the existing `.github/workflows/firebase-hosting-merge.yml` on `MrAssBurgers/vybesocials` `main`, targeting Firebase project `vybe-daaab`, live Hosting channel. Do not use Lovable to publish.
+
+Run required tests, types, lint, build and boot checks; commit descriptively and fast-forward `main`. Monitor the Hosting workflow and verify `https://vybehub.app/version.json`, the deployed entry and changed routes. A green Hosting job alone does not prove the custom domain updated. Deploy only necessary, tested backend slices and preserve production data. Native changes require a separate mobile build.
+
+The records below describe historical releases and outstanding backend prerequisites; their Lovable publishing steps are superseded.
+
+---
+
 # DEPLOY — VYBE (`vybehub.app`)
 
 The backend is **Firebase only**: Firebase Auth, Firestore, Cloud Functions and Cloud Storage in project **`vybe-daaab`**. `.firebaserc`, `firebase.json`, `functions/package.json` and the exports in `functions/src/index.ts` are the deployment sources of truth. Historical Supabase instructions are obsolete; do not use SQL migrations or Supabase deployment commands for this app.

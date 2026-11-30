@@ -878,7 +878,7 @@
         var triedProd = false;
 
         function loadStableEntry(forceProd) {
-          if (window.__VYBE_APP_LOADED__) return;
+          if (window.__VYBE_BOOT_OWNER__ || window.__VYBE_MAIN_EVAL__ || window.__VYBE_APP_LOADED__) return;
           // Vite owns localhost through /src/main.tsx. Never mix the production
           // app bundle into local development or preview QA.
           if (isDevHost) return;

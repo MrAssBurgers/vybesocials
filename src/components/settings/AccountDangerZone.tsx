@@ -130,9 +130,11 @@ export function AccountDangerZone() {
       )}
 
       {deletion.loading && <p role="status" className="text-xs text-muted-foreground">Checking deletion status...</p>}
-      {deletion.error && <div role="alert" className="text-sm text-destructive space-y-2"><p>{deletion.error}</p><Button variant="outline" size="sm" onClick={deletion.refresh} disabled={deletion.busy}>Retry deletion status</Button></div>}
+      {deletion.error && <div role="alert" className="text-sm text-destructive space-y-2"><p>{deletion.error}</p><a href="mailto:vybesocial.info@gmail.com?subject=Account%20deletion%20request" className="block underline">Contact support about deletion</a><Button variant="outline" size="sm" onClick={deletion.refresh} disabled={deletion.busy}>Retry deletion status</Button></div>}
       {deletion.state?.status === 'cancelled' && <p role="status" className="text-sm text-muted-foreground">Your deletion request is cancelled.</p>}
-      {deletion.state && ['review_required','processing','completed'].includes(deletion.state.status) && <p role="status" className="text-sm text-muted-foreground">Your deletion request needs support review. <a href="mailto:vybesocial.info@gmail.com" className="text-primary underline">Contact support</a>.</p>}
+      {deletion.state?.status === 'review_required' && <p role="status" className="text-sm text-muted-foreground">Your deletion request is ready for support review. <a href="mailto:vybesocial.info@gmail.com" className="text-primary underline">Contact support</a>.</p>}
+      {deletion.state?.status === 'processing' && <p role="status" className="text-sm text-muted-foreground">Support is processing your deletion request. This status does not confirm data erasure. <a href="mailto:vybesocial.info@gmail.com" className="text-primary underline">Contact support for an update</a>.</p>}
+      {deletion.state?.status === 'completed' && <p role="status" className="text-sm text-muted-foreground">Support has marked your deletion request complete. <a href="mailto:vybesocial.info@gmail.com" className="text-primary underline">Contact support for confirmation of what was erased and any retained data</a>.</p>}
       {/* Data Export */}
       <div className="p-4 rounded-xl border border-border bg-card space-y-2">
         <h4 className="text-sm font-medium text-foreground">Export Your Data</h4>
@@ -161,7 +163,7 @@ export function AccountDangerZone() {
       {/* Account Deletion (only if not already scheduled) */}
       {!pendingDeletion && (!deletion.state || ['none','cancelled'].includes(deletion.state.status)) && (
         <div className="p-4 rounded-xl border border-destructive/30 bg-destructive/5 space-y-2">
-          <h4 className="text-sm font-medium text-destructive">Delete Account</h4>
+          <h4 className="text-sm font-medium text-destructive">Account deletion</h4>
           <p className="text-xs text-muted-foreground">
             Request deletion of your account. A 30-day grace period comes before review.
             Permanent cleanup is not automatic yet; contact support to follow up.
@@ -185,7 +187,7 @@ export function AccountDangerZone() {
                 className="mt-2 focus-visible:ring-2 focus-visible:ring-destructive focus-visible:ring-offset-2 focus-visible:ring-offset-background outline-none"
               >
                 <Trash2 className="w-4 h-4 mr-2" aria-hidden="true" />
-                Delete Account
+                Request account deletion
               </Button>
             </AlertDialogTrigger>
             <AlertDialogContent>
@@ -200,7 +202,7 @@ export function AccountDangerZone() {
                   </div>
                 </AlertDialogDescription>
               </AlertDialogHeader>
-              {deletion.error && <div role="alert" className="text-sm text-destructive space-y-2"><p>{deletion.error}</p><Button variant="outline" size="sm" type="button" onClick={deletion.refresh} disabled={deletion.busy}>Refresh deletion status</Button></div>}
+              {deletion.error && <div role="alert" className="text-sm text-destructive space-y-2"><p>{deletion.error}</p><a href="mailto:vybesocial.info@gmail.com?subject=Account%20deletion%20request" className="block underline">Contact support about deletion</a><Button variant="outline" size="sm" type="button" onClick={deletion.refresh} disabled={deletion.busy}>Refresh deletion status</Button></div>}
               <div className="py-2">
                 <label htmlFor="delete-confirm-input" className="text-sm text-muted-foreground mb-2 block">
                   Type <span className="font-mono font-bold text-foreground">DELETE</span> to confirm:

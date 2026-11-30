@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Camera, Globe, Lock } from 'lucide-react';
+import { X, Globe, Lock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -61,6 +61,7 @@ export function CreateServerDialog({ open, onOpenChange }: CreateServerDialogPro
             <Button
               variant="ghost"
               size="icon"
+              aria-label="Close create community"
               className="rounded-full"
               onClick={() => onOpenChange(false)}
             >
@@ -70,18 +71,6 @@ export function CreateServerDialog({ open, onOpenChange }: CreateServerDialogPro
 
           {/* Content */}
           <div className="p-6 space-y-6">
-            {/* Server icon placeholder */}
-            <div className="flex justify-center">
-              <button className="relative group">
-                <div className="h-24 w-24 rounded-full bg-muted flex items-center justify-center border-2 border-dashed border-muted-foreground/30">
-                  <Camera className="h-8 w-8 text-muted-foreground" />
-                </div>
-                <div className="absolute inset-0 rounded-full bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                  <span className="text-white text-xs font-medium">Upload</span>
-                </div>
-              </button>
-            </div>
-
             {/* Server name */}
             <div className="space-y-2">
               <Label htmlFor="server-name">Server Name</Label>
@@ -124,6 +113,7 @@ export function CreateServerDialog({ open, onOpenChange }: CreateServerDialogPro
                 </div>
               </div>
               <Switch
+                aria-label="Public community"
                 checked={isPublic}
                 onCheckedChange={setIsPublic}
               />

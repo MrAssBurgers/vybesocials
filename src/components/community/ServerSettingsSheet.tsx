@@ -298,6 +298,7 @@ export const ServerSettingsSheet = memo(function ServerSettingsSheet({
                   </div>
                 </div>
                 <Switch
+                  aria-label="Public community"
                   checked={isPublic}
                   onCheckedChange={setIsPublic}
                 />

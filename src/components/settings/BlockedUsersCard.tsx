@@ -29,7 +29,7 @@ export function BlockedUsersCard() {
   const { profile } = useAuth();
   const qc = useQueryClient();
 
-  const { data: rows = [], isLoading } = useQuery({
+  const { data: rows = [], isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ['blocked-users-full', profile?.id],
     queryFn: async (): Promise<BlockedRow[]> => {
       if (!profile?.id) return [];
@@ -39,8 +39,8 @@ export function BlockedUsersCard() {
         .eq('blocker_id', profile.id)
         .order('created_at', { ascending: false });
       if (error) {
-        console.warn('[BlockedUsersCard] load failed', error);
-        return [];
+        console.warn('[BlockedUsersCard] load failed');
+        throw error;
       }
       return (data as unknown as BlockedRow[]) || [];
     },
@@ -89,6 +89,13 @@ export function BlockedUsersCard() {
       {isLoading ? (
         <div className="flex items-center justify-center py-8 text-muted-foreground">
           <Loader2 className="w-4 h-4 animate-spin" />
+        </div>
+      ) : isError ? (
+        <div role="alert" className="space-y-3 text-sm">
+          <p>Blocked accounts could not be loaded. Your saved blocks have not been changed.</p>
+          <Button variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching}>
+            {isFetching ? 'Retrying...' : 'Retry blocked accounts'}
+          </Button>
         </div>
       ) : rows.length === 0 ? (
         <EmptyState

@@ -50,24 +50,15 @@ When the user says **"do a debug"**, run the full scan (do not skip steps):
 3. Run `npm run build` and `npm run lint` if not already green.
 4. Compare **client-invoked** function names to `functions/src/` exports (all must exist locally).
 5. Probe **Firebase production** (`vybe-daaab`) — hosting, Firestore rules, sample callables (see `DEPLOY.md`).
-6. Report: pass/fail table, production gaps, uncommitted local changes, exact unblock steps (Lovable Publish, `firebase deploy`).
+6. Report: pass/fail table, production gaps, uncommitted local changes, and exact unblock steps using the current GitHub Actions/Firebase publishing instructions.
 7. Fix safe code issues in-repo.
 8. Update `WORKLOG.md` with scan date, results, and next actions.
 
-## Handoff Standard
-Before ending a task that is ready for the user to test:
-- Update `WORKLOG.md`:
-  - what changed
-  - tests run
-  - blockers
-  - next 3 tasks
-- **Commit and push the finished client to `origin/main`.** Lovable GitSync reads `main` for the project at https://lovable.dev/projects/416714c8-d013-4aff-984d-522418a9bbc7. Fast-forward only (`git push origin HEAD:main`) when `origin/main` is an ancestor of the finished commit. Do not force-push.
-- Include the `main` commit SHA in the handoff.
-- Firebase-only deploys (`vybe-daaab.web.app`) are staging. **vybehub.app** and the Play Store web bundle update after **Lovable → Share → Publish** of that `main` commit. The Lovable preview updates from the git sync.
-
-## Deploy Safety
-- Follow `DEPLOY.md`.
-- **Web production (`vybehub.app`)** is published via **Lovable → Share → Publish**, not Vercel/Netlify CLI in this repo.
-- **Firebase project:** `vybe-daaab` (hosting, Firestore, Auth, Functions).
-- Never assume publish credentials are available; verify first.
-- If deployment cannot be completed, provide exact unblock steps (usually Lovable Publish or `npx firebase login`).
+## Publishing (user instruction, November 29, 2026)
+- Send planned changes to Design Critic before coding and consider their advice. After publishing, send Design Critic the changes and verification results.
+- For every app update and every “publish” request, inspect the current GitHub/Firebase configuration, run all necessary checks and fix failures, commit descriptively, and fast-forward the configured production branch of `MrAssBurgers/vybesocials` (currently `main`). Never force-push.
+- Publishing completed, tested changes for live verification is authorized; do not ask for confirmation again.
+- Trigger the existing GitHub Actions Firebase Hosting deployment, monitor it to success, then verify the live production website and changed flows. Do not use Lovable for publishing.
+- Deploy modified Firebase Functions, Firestore rules and indexes only as needed, with matched source and existing data preserved. Prepare updated native builds if native iOS/Android code changes.
+- Never expose credentials, overwrite production data or publish a broken build.
+- Update `WORKLOG.md` with changes, checks, blockers and next three tasks. Report the commit, deployment status, changes and verification limits.

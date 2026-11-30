@@ -3,15 +3,35 @@
 
 name: Deploy to Firebase Hosting on merge
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
+concurrency:
+  group: firebase-hosting-production
+  cancel-in-progress: false
 jobs:
   build_and_deploy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: npm ci --legacy-peer-deps && npm run build
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci && npm ci --prefix functions
+      - name: Verify release
+        run: |
+          npm run lint
+          npm run typecheck
+          npm run test -- --maxWorkers=4
+          node --test scripts/retain-previous-assets.test.mjs
+          npm run build
+          npm run validate:boot
+          npm run check:bundle-budget
+      - name: Keep previous chunks for open browser tabs
+        run: node scripts/retain-previous-assets.mjs
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
