@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils';
 import { storyRingGradient, storyCoverGradient } from '@/lib/storyThemeRing';
 
 interface StoryPosterProps {
+  sizeIncludesRing?: boolean;
   width?: number;
   height?: number;
   borderRadius?: number;
@@ -26,6 +27,7 @@ const POSTER_RADIUS = 18;
  * Snapchat-style rounded poster tile for stories (not circular rings).
  */
 export const StoryPoster = memo(function StoryPoster({
+  sizeIncludesRing = false,
   width = POSTER_WIDTH,
   height = POSTER_HEIGHT,
   borderRadius = POSTER_RADIUS,
@@ -44,7 +46,7 @@ export const StoryPoster = memo(function StoryPoster({
 
   if (isUploading) {
     return (
-      <div className="relative flex-shrink-0" style={{ width: width + 4, height: height + 4 }}>
+      <div className="relative flex-shrink-0" style={{ width: width + (sizeIncludesRing ? 0 : 4), height: height + (sizeIncludesRing ? 0 : 4) }}>
         <div
           className="absolute inset-0 animate-pulse"
           style={{
@@ -83,7 +85,7 @@ export const StoryPoster = memo(function StoryPoster({
     return (
       <div
         className="relative flex-shrink-0"
-        style={{ width: width + ringPad * 2, height: height + ringPad * 2 }}
+        style={{ width: width + (sizeIncludesRing ? 0 : ringPad * 2), height: height + (sizeIncludesRing ? 0 : ringPad * 2) }}
       >
         <div
           className="absolute inset-0"
@@ -125,8 +127,8 @@ export const StoryPoster = memo(function StoryPoster({
     <div
       className="relative flex-shrink-0 box-border"
       style={{
-        width: width + 4,
-        height: height + 4,
+        width: width + (sizeIncludesRing ? 0 : 4),
+        height: height + (sizeIncludesRing ? 0 : 4),
         padding: 2,
         borderRadius: borderRadius + 2,
         background: 'hsl(var(--foreground) / .08)',

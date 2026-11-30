@@ -32,3 +32,15 @@ describe('story poster media lifecycle', () => {
     expect(view.container.querySelector('[data-poster-state="failed"]')).not.toBeNull();
   });
 });
+
+it.each([
+  { hasStory: false, hasUnviewed: false },
+  { hasStory: true, hasUnviewed: false },
+  { hasStory: true, hasUnviewed: true },
+  { hasStory: true, hasUnviewed: true, isUploading: true },
+])('keeps the compact circle 72px across story states: %j', props => {
+  const view = render(<StoryPoster {...props} sizeIncludesRing width={72} height={72} borderRadius={36} />);
+  const outer = view.container.firstElementChild as HTMLElement;
+  expect(outer.style.width).toBe('72px');
+  expect(outer.style.height).toBe('72px');
+});

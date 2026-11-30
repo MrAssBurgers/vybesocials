@@ -22,11 +22,13 @@ import { purgeStuckStoryUploads } from '@/lib/storiesCacheSanitize';
 import { cn } from '@/lib/utils';
 
 interface StoriesBarProps {
+  compact?: boolean;
   colSpan?: 1 | 2;
   rowSpan?: 1 | 2;
 }
 
 export const StoriesBar = memo(function StoriesBar({
+  compact = false,
   colSpan = 2,
   rowSpan = 1,
 }: StoriesBarProps) {
@@ -48,6 +50,7 @@ export const StoriesBar = memo(function StoriesBar({
   );
 
   useEffect(() => {
+    if (compact) return;
     const el = containerRef.current;
     if (!el) {
       setPosterSize(computeStoryPosterDimensions(colSpan, rowSpan));
@@ -62,7 +65,7 @@ export const StoriesBar = memo(function StoriesBar({
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [colSpan, rowSpan]);
+  }, [compact, colSpan, rowSpan]);
 
   useEffect(() => {
     if (!profile?.id) return;
@@ -108,6 +111,8 @@ export const StoriesBar = memo(function StoriesBar({
   return (
     <>
       <div
+        role="group"
+        aria-label="Story thumbnails"
         ref={containerRef}
         className={cn(
           'flex gap-3 px-3 py-1.5 overflow-x-auto scrollbar-hide w-full min-w-0',
@@ -116,7 +121,8 @@ export const StoriesBar = memo(function StoriesBar({
         data-tutorial="stories"
       >
         <StoryTile
-          posterSize={posterSize}
+          posterSize={compact ? { width: 72, height: 72, borderRadius: 36 } : posterSize}
+          compact={compact}
           emptyAvatarInset={emptyAvatarInset}
           posterUrl={ownPosterUrl}
           avatarUrl={isGuest ? undefined : profile?.avatar_url ?? undefined}
@@ -158,7 +164,8 @@ export const StoriesBar = memo(function StoriesBar({
           return (
             <StoryTile
               key={group.user.id}
-              posterSize={posterSize}
+              posterSize={compact ? { width: 72, height: 72, borderRadius: 36 } : posterSize}
+              compact={compact}
               emptyAvatarInset={emptyAvatarInset}
               posterUrl={posterUrl}
               avatarUrl={group.user.avatar_url}
@@ -195,6 +202,7 @@ export const StoriesBar = memo(function StoriesBar({
 });
 
 interface StoryTileProps {
+  compact?: boolean;
   posterSize: { width: number; height: number; borderRadius: number };
   emptyAvatarInset?: number;
   posterUrl?: string | null;
@@ -216,6 +224,7 @@ interface StoryTileProps {
 
 const StoryTile = memo(function StoryTile({
   posterSize,
+  compact = false,
   emptyAvatarInset = 6,
   posterUrl,
   avatarUrl,
@@ -252,6 +261,7 @@ const StoryTile = memo(function StoryTile({
           onClick={onClick} whileTap={{ scale: 0.96 }} className="block rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           style={{ borderRadius: posterSize.borderRadius + 3 }}>
         <StoryPoster
+          sizeIncludesRing={compact}
           width={posterSize.width}
           height={posterSize.height}
           borderRadius={posterSize.borderRadius}

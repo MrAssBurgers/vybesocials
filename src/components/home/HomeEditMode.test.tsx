@@ -13,9 +13,9 @@ function Widgets() {
   const { localWidgets, orderedEnabledIds } = useEditMode();
   return <EditableWidgetList>{orderedEnabledIds.map(id => <EditableWidgetWrapper key={id} widgetId={id}><button>{localWidgets.find(w => w.id === id)?.label} content</button></EditableWidgetWrapper>)}</EditableWidgetList>;
 }
-function Fixture() {
+function Fixture({ toolsOnly = false }: { toolsOnly?: boolean }) {
   const [editing, setEditing] = useState(true);
-  return <><button onClick={() => setEditing(true)}>Customize</button><HomeEditModeProvider editing={editing} onEditingChange={setEditing}><Widgets /></HomeEditModeProvider></>;
+  return <><button onClick={() => setEditing(true)}>Customize</button><HomeEditModeProvider toolsOnly={toolsOnly} editing={editing} onEditingChange={setEditing}><Widgets /></HomeEditModeProvider></>;
 }
 const ids = () => [...document.querySelectorAll('[data-widget-id]')].map(node => node.getAttribute('data-widget-id'));
 beforeEach(() => {
@@ -85,4 +85,26 @@ it('suppresses completion feedback after leaving the editor during a save', asyn
   view.unmount();
   await act(async () => finish());
   expect(toast.success).not.toHaveBeenCalled();
+});
+
+it('edits optional tools without exposing or rewriting fixed Home records', async () => {
+  state.config.widgets.push({ id: 'ai_brief', label: 'Daily Brief', enabled: true, colSpan: 2, rowSpan: 1, order: 3 });
+  const fixed = state.config.widgets.filter((w: any) => ['feed', 'wallet'].includes(w.id)).map((w: any) => ({ ...w }));
+  render(<Fixture toolsOnly />);
+  expect(ids()).toEqual(['greeting', 'ai_brief']);
+  expect(screen.queryByRole('button', { name: 'Move Feed up' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Move Daily Brief up' }));
+  expect(ids()).toEqual(['ai_brief', 'greeting']);
+  fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+  await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
+  expect(state.save.mock.calls[0][0].widgets.filter((w: any) => ['feed', 'wallet'].includes(w.id))).toEqual(fixed);
+});
+it('does not offer fixed shortcuts or the feed as optional tools', async () => {
+  state.config.widgets.push({ id: 'ai_brief', label: 'Daily Brief', enabled: false, colSpan: 2, rowSpan: 1, order: 3 });
+  render(<Fixture toolsOnly />);
+  fireEvent.click(screen.getByRole('button', { name: 'Add widget' }));
+  expect(await screen.findByRole('button', { name: 'Add Daily Brief' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Add Wallet' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Add Daily Brief' }));
+  expect(ids()).toEqual(['ai_brief', 'greeting']);
 });

@@ -1,3 +1,15 @@
+## RELEASE CANDIDATE (2026-11-30) — Home conversations first
+
+The user explicitly requested publication in the VYBE channel. Prepared an isolated release checkout from production main plus the previously committed publication guidance; copied only the eleven Home files whose hashes match the completed Design Critic review. Other local settings, privacy, drafts, community and profile improvements stay untouched in the development checkout and are not included in this release.
+
+Home now places 72px circular stories directly before feed tabs/posts. Customize is in Home menu. Explore tools contains Wallet, Shop, VYBE DNA, Friend Link and optional saved widgets, retaining saved layout records, the existing discovery route and the global Create action. Modal focus containment/Escape/trigger return, post-close Friend Link handoff and narrow/enlarged-text controls were reviewed. Design Critic passed the scoped implementation without must-fix findings.
+
+Exact candidate validation: npm ci (root/functions), full suite 5,513 passed/six existing skips (564 passing files/one skipped), lint, TypeScript, two prior-asset-retention tests, production build, boot/entry validation and bundle budget all pass. Entry budget 265.3KB gzip against335KB. Release-checkout synthetic mobile smoke at390x844 again shows first post y318, adjacent stories/feed, no page overflow, all four tool shortcuts, Escape focus return and Customize/Cancel. Prior independent review covered1440x900 and320px with200%root text. Logged-in production before release showed the old first post at y1183 at390x844. Real production flow verification follows deployment; no write to account settings/posting is required for that check.
+
+Hosting-only release: no modified Functions, Rules, indexes, auth/IAM configuration or native code; no backend deployment or native rebuild is needed. Known account-deletion/export and marketplace service gaps are not repaired by this frontend release. Do not infer whole-app readiness or real-device certification. Evidence is retained in ignored work/home-publish. Generated public build metadata was restored from HEAD after matching the checked dist; CI regenerates it for the release commit.
+
+Next three tasks: (1) fast-forward production main and monitor its configured Firebase Hosting workflow; (2) verify the exact live source identity and actual desktop/mobile Home controls; (3) send Design Critic the release evidence and record any remaining limits.
+
 Follow-up: DAX reported a transient blank Home around deployment with dynamic-import failures; reload recovered. Two subsequent independent live Home loads showed one main view/new entry, and all current manifest assets passed. Exact URLs/status/timing requested from DAX before a local fix; no root cause or permanent reliability claim yet. No further production push.
 
 ## Verified delivery (2026-11-29) — e0f41f05; subsequent work stays local

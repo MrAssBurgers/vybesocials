@@ -9,6 +9,7 @@ import { useReportAccountSession } from '@/hooks/useReportAccountSession';
 import { toast } from 'sonner';
 import { navVisibility } from '@/lib/navVisibility';
 import { scrollAppTo } from '@/lib/appScrollContainer';
+import { isHomeToolWidget } from '@/lib/homeSurface';
 
 interface EditModeCtx {
   isEditing: boolean;
@@ -130,8 +131,8 @@ export function WidgetGrid({ children }: { children: ReactNode }) {
   return <div className="grid grid-cols-2 gap-3 px-3" style={{ gridAutoRows: 'minmax(56px, auto)' }}>{children}</div>;
 }
 
-export function HomeEditModeProvider({ editing, onEditingChange, children }: {
-  editing: boolean; onEditingChange: (value: boolean) => void; children: ReactNode;
+export function HomeEditModeProvider({ editing, onEditingChange, children, toolsOnly = false }: {
+  editing: boolean; onEditingChange: (value: boolean) => void; children: ReactNode; toolsOnly?: boolean;
 }) {
   const { config, variant, saveGridLayout, preferences } = useGridLayout();
   const session = useReportAccountSession();
@@ -170,24 +171,31 @@ export function HomeEditModeProvider({ editing, onEditingChange, children }: {
     return () => { navVisibility.setInEditMode(false); cleanupDrag.current?.(); };
   }, [editing]);
 
-  const orderedEnabledIds = ordered((editing ? localWidgets : config.widgets).filter(w => w.enabled)).map(w => w.id);
+  const editable = useCallback((id: string) => !toolsOnly || isHomeToolWidget(id), [toolsOnly]);
+  const moveEditable = useCallback((widgets: GridWidgetState[], id: string, index: number) => {
+    if (!toolsOnly) return move(widgets, id, index);
+    const moved = move(widgets.filter(w => editable(w.id)), id, index);
+    // Keep fixed surfaces byte-for-byte intact in the saved preference payload.
+    return widgets.map(w => editable(w.id) ? moved.find(item => item.id === w.id)! : w);
+  }, [editable, toolsOnly]);
+  const orderedEnabledIds = ordered((editing ? localWidgets : config.widgets).filter(w => w.enabled && editable(w.id))).map(w => w.id);
   const handleToggle = useCallback((id: string) => {
-    if (busy.current) return;
+    if (busy.current || !editable(id)) return;
     setLocalWidgets(prev => {
       const target = prev.find(w => w.id === id);
       if (!target) return prev;
       const next = prev.map(w => w.id === id ? { ...w, enabled: !w.enabled } : w);
       // Every addition is inserted above the existing layout, including the feed.
-      return target.enabled ? next : move(next, id, 0);
+      return target.enabled ? next : moveEditable(next, id, 0);
     });
     setSelectedWidget(id);
-  }, []);
+  }, [editable, moveEditable]);
   const handleResize = useCallback((id: string, colSpan: 1 | 2, rowSpan: 1 | 2) => {
-    if (!busy.current) setLocalWidgets(prev => prev.map(w => w.id === id ? { ...w, colSpan, rowSpan } : w));
-  }, []);
+    if (!busy.current && editable(id)) setLocalWidgets(prev => prev.map(w => w.id === id ? { ...w, colSpan, rowSpan } : w));
+  }, [editable]);
   const handleReorder = useCallback((id: string, index: number) => {
-    if (!busy.current) setLocalWidgets(prev => move(prev, id, index));
-  }, []);
+    if (!busy.current && editable(id)) setLocalWidgets(prev => moveEditable(prev, id, index));
+  }, [editable, moveEditable]);
   const startDrag = useCallback((id: string, event: PointerEvent<HTMLButtonElement>) => {
     if (busy.current || event.button !== 0) return;
     event.preventDefault();
@@ -221,7 +229,7 @@ export function HomeEditModeProvider({ editing, onEditingChange, children }: {
     const onUp = (e: globalThis.PointerEvent) => {
       if (e.pointerId !== pointerId) return;
       if (moved && targetId && targetId !== id) {
-        const ids = ordered(latest.current.localWidgets.filter(w => w.enabled)).map(w => w.id);
+        const ids = ordered(latest.current.localWidgets.filter(w => w.enabled && editable(w.id))).map(w => w.id);
         handleReorder(id, ids.indexOf(targetId));
       }
       cleanup();
@@ -231,7 +239,7 @@ export function HomeEditModeProvider({ editing, onEditingChange, children }: {
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
-  }, [handleReorder]);
+  }, [editable, handleReorder]);
 
   const handleSave = async () => {
     if (busy.current || !ready || draftKey.current !== key) return;
@@ -241,7 +249,7 @@ export function HomeEditModeProvider({ editing, onEditingChange, children }: {
     try {
       await saveGridLayout({ widgets: localWidgets }, true);
       if (!mounted.current || latest.current.key !== startedKey || !latest.current.editing) return;
-      toast.success('Home layout saved on all devices');
+      toast.success(toolsOnly ? 'Explore tools saved on all devices' : 'Home layout saved on all devices');
       onEditingChange(false);
     } catch (error) {
       if (mounted.current && latest.current.key === startedKey && latest.current.editing) {
@@ -251,7 +259,7 @@ export function HomeEditModeProvider({ editing, onEditingChange, children }: {
       if (mounted.current && latest.current.key === startedKey) { busy.current = false; setSaving(false); }
     }
   };
-  const hidden = localWidgets.filter(w => !w.enabled);
+  const hidden = localWidgets.filter(w => !w.enabled && editable(w.id));
   return (
     <EditModeContext.Provider value={{
       isEditing: editing, saving, localWidgets: editing ? localWidgets : config.widgets,
@@ -259,17 +267,17 @@ export function HomeEditModeProvider({ editing, onEditingChange, children }: {
       handleReorder, startDrag, dragId, dropId, gridRef,
     }}>
       {editing && <>
-        <div className="fixed inset-x-0 top-0 z-[100] border-b border-border/50 bg-card/95 backdrop-blur-xl px-3 pt-[max(var(--sat,0px),8px)] pb-3 shadow-lg">
+        <div className={cn(toolsOnly ? "sticky top-0" : "fixed inset-x-0 top-0", "z-[100] border-b border-border/50 bg-card/95 backdrop-blur-xl px-3 pt-[max(var(--sat,0px),8px)] pb-3 shadow-lg")}>
           <div className="mx-auto max-w-xl space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <Button type="button" variant="ghost" disabled={saving} onClick={() => onEditingChange(false)} className="min-h-11">Cancel</Button>
-              <span className="font-semibold text-sm">Your Home</span>
-              <Button type="button" disabled={saving || !ready} onClick={handleSave} className="min-h-11 gap-1.5 gradient-animated text-white">
+            <div className={cn(toolsOnly ? "grid grid-cols-2" : "flex items-center justify-between", "gap-2")}>
+              <Button type="button" variant="ghost" disabled={saving} onClick={() => onEditingChange(false)} className="min-h-11 h-auto min-w-0 px-2">Cancel</Button>
+              <span className={cn("font-semibold text-sm", toolsOnly && "order-first col-span-2 text-center")}>{toolsOnly ? 'Explore tools' : 'Your Home'}</span>
+              <Button type="button" disabled={saving || !ready} onClick={handleSave} className="min-h-11 h-auto min-w-0 px-2 gap-1.5 gradient-animated text-white">
                 <Check className="h-4 w-4" />{saving ? 'Saving…' : 'Save'}
               </Button>
             </div>
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-xs text-muted-foreground">Drag the grip or use Up / Down.<br />Changes apply to all devices.</p>
+            <div className={cn("flex items-center justify-between gap-3", toolsOnly && "flex-wrap")}>
+              <p className="text-xs text-muted-foreground">{toolsOnly ? 'Arrange your optional tools. Stories and feed stay on Home.' : 'Drag the grip or use Up / Down.'}<br />Changes apply to all devices.</p>
               <Button type="button" variant="outline" disabled={saving || !ready || hidden.length === 0} onClick={() => setAddOpen(true)} className="min-h-11 shrink-0 gap-1.5 rounded-xl">
                 <Plus className="h-4 w-4" />Add widget
               </Button>
@@ -279,11 +287,11 @@ export function HomeEditModeProvider({ editing, onEditingChange, children }: {
             </p>}
           </div>
         </div>
-        <div className="h-24" />
+        {!toolsOnly && <div className="h-24" />}
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogContent onEscapeKeyDown={() => setAddOpen(false)} onPointerDownOutside={() => setAddOpen(false)}>
-            <DialogTitle>Add to your Home</DialogTitle>
-            <DialogDescription className="mt-1 mb-4">New widgets appear at the top. Arrange them however you like.</DialogDescription>
+            <DialogTitle>{toolsOnly ? 'Add to Explore tools' : 'Add to your Home'}</DialogTitle>
+            <DialogDescription className="mt-1 mb-4">{toolsOnly ? 'Choose widgets for Explore tools. Wallet, Shop, VYBE DNA and Friend Link are always available there.' : 'New widgets appear at the top. Arrange them however you like.'}</DialogDescription>
             <div className="space-y-2">
               {hidden.map(w => <button key={w.id} type="button" aria-label={'Add ' + w.label}
                 onClick={() => { handleToggle(w.id); setAddOpen(false); scrollAppTo(0, 'smooth'); }}
@@ -297,7 +305,7 @@ export function HomeEditModeProvider({ editing, onEditingChange, children }: {
         </Dialog>
       </>}
       {editing && !ready && !draftKey.current ? null : children}
-      {editing && orderedEnabledIds.length === 0 && <p className="px-6 py-10 text-center text-sm text-muted-foreground">Start with Add widget to build your Home.</p>}
+      {editing && orderedEnabledIds.length === 0 && <p className="px-6 py-10 text-center text-sm text-muted-foreground">{toolsOnly ? 'Choose Add widget to personalize Explore tools.' : 'Start with Add widget to build your Home.'}</p>}
     </EditModeContext.Provider>
   );
 }

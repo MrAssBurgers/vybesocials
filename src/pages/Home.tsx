@@ -1,7 +1,5 @@
-import { useState, useEffect, useMemo, useRef, useCallback, memo, lazy, Suspense } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Loader2, Globe, Sparkles, LayoutGrid, Eye } from 'lucide-react';
-import { motion } from 'framer-motion';
 import { useQueryClient } from '@tanstack/react-query';
 import { useInfiniteFollowingPosts, usePersonalizedFeed } from '@/hooks/useInfinitePosts';
 import { useSocialFeed } from '@/hooks/useSocialFeed';
@@ -18,11 +16,9 @@ import { useAuth } from '@/lib/auth';
 import { getEffectiveProfileId } from '@/lib/profileCache';
 import { mergedFeedPending, shouldShowFeedRefreshing, shouldShowFeedSkeleton } from '@/lib/cacheFirstLoading';
 import { hasActiveReferral, isInviteEntryMode } from '@/lib/referral';
-import { Button } from '@/components/ui/button';
 import { GlobalEventBanner } from '@/components/events/GlobalEventBanner';
 import { HomeEditModeProvider } from '@/components/home/HomeEditMode';
 import { HomeWidgetRenderer } from '@/components/home/HomeWidgetRenderer';
-import { useGridLayout } from '@/hooks/useGridLayout';
 import { scrollAppTo } from '@/lib/appScrollContainer';
 import { usePageMeta } from '@/hooks/usePageMeta';
 
@@ -49,43 +45,6 @@ interface HomePageProps {
   isInviteMode?: boolean;
 }
 
-const CUSTOMIZE_HINT_KEY = 'vybe-home-customize-hint-seen';
-
-/**
- * One-time hint under the Customize pill so the opt-in widgets (wallet, shop,
- * DNA, XP…) stay discoverable after the social-first default slimmed the home.
- */
-function CustomizeHomeHint({ customizerOpen }: { customizerOpen: boolean }) {
-  const [show, setShow] = useState(() => {
-    try {
-      return localStorage.getItem(CUSTOMIZE_HINT_KEY) !== '1';
-    } catch {
-      return false;
-    }
-  });
-
-  useEffect(() => {
-    if (!customizerOpen) return;
-    // Opening the customizer counts as discovering it.
-    try { localStorage.setItem(CUSTOMIZE_HINT_KEY, '1'); } catch { /* private mode */ }
-    setShow(false);
-  }, [customizerOpen]);
-
-  if (!show || customizerOpen) return null;
-
-  return (
-    <motion.p
-      initial={{ opacity: 0, y: -2 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3, delay: 0.15 }}
-      className="text-center text-[11px] text-muted-foreground -mt-1 pb-1 px-4"
-      data-no-auto-contrast
-    >
-      Tap Customize to add widgets — wallet, shop, VYBE DNA and more
-    </motion.p>
-  );
-}
-
 function useHomePageMeta() {
   usePageMeta({
     title: 'VYBE — The Next Generation Social Platform',
@@ -103,8 +62,6 @@ export default function HomePage({ isInviteMode = false }: HomePageProps) {
   const { showAds } = useShowAds();
   const { hasNewPosts, clearNewPosts } = useNewPostsBanner();
   const [customizerOpen, setCustomizerOpen] = useState(false);
-  const { config: gridConfig } = useGridLayout();
-  const isVisible = useCallback((id: string) => gridConfig.widgets.find(w => w.id === id)?.enabled ?? false, [gridConfig.widgets]);
   const { data: dnaPrefs } = useDNAPreferences();
   
   // Only fetch feeds for the active tab to reduce concurrent DB load
@@ -357,7 +314,7 @@ export default function HomePage({ isInviteMode = false }: HomePageProps) {
 
   return (
     <AppLayout>
-      <HomeEditModeProvider editing={customizerOpen} onEditingChange={setCustomizerOpen}>
+      <HomeEditModeProvider toolsOnly editing={customizerOpen} onEditingChange={setCustomizerOpen}>
         <div
           className="home-shell max-w-xl mx-auto min-h-full min-h-[100dvh]"
           data-tutorial="tutorial-welcome-center"
@@ -370,28 +327,10 @@ export default function HomePage({ isInviteMode = false }: HomePageProps) {
           <GlobalEventBanner />
 
 
-          {/* Customize Button - floating glassmorphic pill with shimmer */}
-          {!customizerOpen && (
-            <div className="px-4 pt-1 pb-2 flex justify-center">
-              <motion.button
-                type="button"
-                onClick={() => setCustomizerOpen(true)}
-                className="home-customize-btn group"
-                initial={{ opacity: 0, y: -4 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.3, ease: 'easeOut' }}
-                data-no-auto-contrast
-              >
-                <LayoutGrid className="h-3.5 w-3.5 text-primary" />
-                <span>Customize</span>
-              </motion.button>
-            </div>
-          )}
-          <CustomizeHomeHint customizerOpen={customizerOpen} />
-
           {/* Dynamic ordered widget list */}
           <HomeWidgetRenderer
             customizerOpen={customizerOpen}
+            onCustomize={() => setCustomizerOpen(true)}
             activeTab={activeTab}
             setActiveTab={setActiveTab}
             showAds={showAds}

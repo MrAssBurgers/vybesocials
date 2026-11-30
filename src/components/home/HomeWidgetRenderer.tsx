@@ -7,7 +7,6 @@ import { PostSkeletonList } from '@/components/posts/PostSkeleton';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { FeedRewardCard } from '@/components/home/FeedRewardCard';
 import { CaughtUpScreen } from '@/components/home/CaughtUpScreen';
-import { PostNudgeWidget } from '@/components/home/PostNudgeWidget';
 import { StoriesBar } from '@/components/stories/StoriesBar';
 import { WeeklyRhythmBanner } from '@/components/home/WeeklyRhythmBanner';
 import { GreetingWidget } from '@/components/home/GreetingWidget';
@@ -28,8 +27,6 @@ import { motion } from 'framer-motion';
 import { CreatorAnalytics } from '@/components/analytics/CreatorAnalytics';
 import { BattlePassWidget } from '@/components/gamification/BattlePassWidget';
 import { Button } from '@/components/ui/button';
-import { useAuth } from '@/lib/auth';
-import { isFullyLoggedIn } from '@/lib/authReady';
 import { useAheadMediaPreload } from '@/hooks/useAheadMediaPreload';
 import { FEED_PRELOAD_AHEAD, FEED_POST_ESTIMATE_PX, FEED_VIRTUAL_OVERSCAN, FEED_VIRTUAL_THRESHOLD } from '@/lib/performanceConfig';
 import { useVirtualScrollSlice } from '@/hooks/useVirtualScrollSlice';
@@ -38,13 +35,12 @@ import {
   FeedOfflineNoCache,
   FeedOfflineCachedBanner,
   FeedRefreshingBanner,
-  FriendLinkSpotlight,
-  getFriendLinkSpotlightDismissed,
-  dismissFriendLinkSpotlight,
 } from '@/components/feed/FeedOfflineStates';
 import { openFriendLink } from '@/lib/friendLinkUi';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { FeedEmptyPage } from '@/components/feed/FeedEmptyPage';
+import { HomeToolsHeader } from './HomeToolsHeader';
+import { isHomeToolWidget } from '@/lib/homeSurface';
 
 const FeedAdCard = lazy(() => import('@/components/ads/FeedAdCard').then(m => ({ default: m.FeedAdCard })));
 const MemoizedPostCard = memo(PostCard);
@@ -128,6 +124,7 @@ const RENDERABLE_WIDGETS = new Set([
 
 interface Props {
   customizerOpen: boolean;
+  onCustomize?: () => void;
   activeTab: string;
   setActiveTab: (v: string) => void;
   showAds: boolean;
@@ -216,13 +213,6 @@ function QuickAccessCard({ icon, label, path, gradient, iconColor, widgetId }: {
 
 /* ── Map widget IDs to actual components ── */
 function WidgetContent({ id, props }: { id: string; props: Props }) {
-  const { isEditing, localWidgets } = useEditMode();
-  const { config } = useGridLayout();
-  const widgets = isEditing ? localWidgets : config.widgets;
-  const widget = widgets.find((w) => w.id === id);
-  const colSpan = widget?.colSpan ?? 2;
-  const rowSpan = widget?.rowSpan ?? 1;
-
   switch (id) {
     case 'greeting':
       return <GreetingWidget />;
@@ -233,7 +223,7 @@ function WidgetContent({ id, props }: { id: string; props: Props }) {
     case 'stories':
       return (
         <ErrorBoundary scope="home:stories" fallback={() => null}>
-          <StoriesBar colSpan={colSpan} rowSpan={1} />
+          <StoriesBar compact />
         </ErrorBoundary>
       );
     case 'weekly_rhythm':
@@ -307,29 +297,11 @@ function FeedSection({
   forYouWindowControls, globalWindowControls, localWindowControls,
   loadMoreRef,
 }: Props) {
-  const { user, profile, loading: authLoading } = useAuth();
-  const loggedIn = isFullyLoggedIn(user, profile, authLoading);
-  const [showFriendLinkSpotlight, setShowFriendLinkSpotlight] = useState(
-    () => !getFriendLinkSpotlightDismissed(),
-  );
-  // Empty For You feed = new user. FindFriendsCTA already promotes Friend Link,
-  // so the spotlight banner only shows once the feed has content.
-  const forYouEmpty = !forYouLoading && forYouPosts.length === 0;
-
   return (
     <div className="pb-6 px-1" data-tutorial="feed-area">
-      {loggedIn && showFriendLinkSpotlight && activeTab === 'foryou' && !forYouEmpty && (
-        <FriendLinkSpotlight
-          onOpen={() => openFriendLink()}
-          onDismiss={() => {
-            setShowFriendLinkSpotlight(false);
-            queueMicrotask(dismissFriendLinkSpotlight);
-          }}
-        />
-      )}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <div className="flex items-center gap-2 mb-4 px-2">
-          <TabsList data-no-auto-contrast className="home-feed-tabs relative flex-1 h-11 p-1 rounded-2xl">
+        <div className="flex items-center gap-2 mb-2 px-2">
+          <TabsList data-no-auto-contrast className="home-feed-tabs relative flex-1 min-h-11 h-auto p-1 rounded-2xl">
             {['foryou', 'local', 'global'].map((tab) => {
               const isActive = activeTab === tab;
               const icons: Record<string, typeof Sparkles> = { foryou: Sparkles, local: MapPin, global: Globe };
@@ -342,7 +314,7 @@ function FeedSection({
                   onClick={() => setActiveTab(tab)}
                   aria-label={`Show ${labels[tab]} feed`}
                   className={cn(
-                    'relative flex-1 rounded-xl transition-colors duration-200 z-10 h-full text-xs font-semibold',
+                    'relative flex-1 rounded-xl transition-colors duration-200 z-10 min-h-11 h-auto px-1 text-xs font-semibold whitespace-normal',
                     isActive ? 'text-primary-foreground' : 'text-muted-foreground hover:text-foreground/80'
                   )}
                 >
@@ -642,8 +614,6 @@ export function InlinePostList({
     <>
       {isRefreshing && <FeedRefreshingBanner />}
       {showCachedBanner && <FeedOfflineCachedBanner />}
-      {/* Post Nudge — re-engagement */}
-      <PostNudgeWidget />
 
       <div ref={listRef} className="space-y-4">
         {virtualized && paddingTop > 0 && (
@@ -709,14 +679,14 @@ export function InlinePostList({
   );
 }
 
-/* ── Main renderer: 2D grid with Samsung-style drag ── */
+/* ── Home conversations and the optional tools grid ── */
 export function HomeWidgetRenderer(props: Props) {
   const { isEditing, localWidgets, orderedEnabledIds } = useEditMode();
   const { config } = useGridLayout();
 
   const widgets = isEditing ? localWidgets : config.widgets;
   const enabledIds = isEditing
-    ? orderedEnabledIds.filter(id => RENDERABLE_WIDGETS.has(id))
+    ? orderedEnabledIds.filter(id => RENDERABLE_WIDGETS.has(id) && isHomeToolWidget(id))
     : widgets.filter(w => w.enabled && RENDERABLE_WIDGETS.has(w.id)).sort((a, b) => a.order - b.order).map(w => w.id);
 
   if (isEditing) {
@@ -733,31 +703,41 @@ export function HomeWidgetRenderer(props: Props) {
     );
   }
 
-  // Non-editing: render with lazy-loading for below-fold widgets
+  // Saved layouts are projected into tools without rewriting account preferences.
   return (
-    <WidgetGrid>
-      {enabledIds.map(id => {
-        const w = widgets.find(wi => wi.id === id);
-        const isEager = EAGER_WIDGETS.has(id);
-        const content = <WidgetContent id={id} props={props} />;
-        
-        return (
-          <motion.div
-            key={id}
-            layout
-            data-widget-id={id}
-            transition={{ type: 'spring', damping: 28, stiffness: 350 }}
-            className={cn(
-              w?.colSpan === 2 ? 'col-span-2' : 'col-span-1',
-              w?.rowSpan === 2 && id !== 'stories' ? 'row-span-2' : 'row-span-1',
-              id === 'stories' && 'h-fit self-start',
-            )}
-            style={{ minHeight: w?.rowSpan === 2 ? 200 : undefined }}
-          >
-            {isEager ? content : <LazyWidget>{content}</LazyWidget>}
-          </motion.div>
-        );
-      })}
-    </WidgetGrid>
+    <>
+      <HomeToolsHeader onCustomize={props.onCustomize}>
+        <WidgetGrid>
+          {enabledIds.filter(isHomeToolWidget).map(id => {
+            const w = widgets.find(wi => wi.id === id);
+            const isEager = EAGER_WIDGETS.has(id);
+            const content = <WidgetContent id={id} props={props} />;
+
+            return (
+              <motion.div
+                key={id}
+                layout
+                data-widget-id={id}
+                transition={{ type: 'spring', damping: 28, stiffness: 350 }}
+                className={cn(
+                  w?.colSpan === 2 ? 'col-span-2' : 'col-span-1',
+                  w?.rowSpan === 2 && id !== 'stories' ? 'row-span-2' : 'row-span-1',
+                  id === 'stories' && 'h-fit self-start',
+                )}
+                style={{ minHeight: w?.rowSpan === 2 ? 200 : undefined }}
+              >
+                {isEager ? content : <LazyWidget>{content}</LazyWidget>}
+              </motion.div>
+            );
+          })}
+        </WidgetGrid>
+      </HomeToolsHeader>
+      <section aria-label="Stories" className="mb-2" data-home-section="stories">
+        <WidgetContent id="stories" props={props} />
+      </section>
+      <div className="px-2" data-home-section="feed">
+        <FeedSection {...props} />
+      </div>
+    </>
   );
 }
