@@ -1,0 +1,50 @@
+.move-rest {
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
+  text-align: center;
+  color: hsl(var(--foreground));
+}
+
+.move-rest__dial {
+  display: grid;
+  place-items: center;
+  inline-size: min(9rem, 100%);
+  aspect-ratio: 1;
+}
+
+.move-rest__dial > * { grid-area: 1 / 1; }
+.move-rest__dial svg { inline-size: 100%; }
+
+.move-rest__track,
+.move-rest__arc {
+  stroke: hsl(var(--muted));
+  stroke-width: 5;
+}
+
+.move-rest__arc {
+  stroke: hsl(var(--primary));
+  stroke-linecap: round;
+  transition: stroke-dashoffset 220ms ease-out;
+}
+
+.move-rest__time {
+  font-size: 2rem;
+  font-weight: 650;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.move-rest__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.move-rest__actions button { min-height: 44px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .move-rest__arc { transition: none; }
+}
+.reduce-motion .move-rest__arc { transition: none; }

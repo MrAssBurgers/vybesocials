@@ -1,0 +1,80 @@
+import { canUseMove, MOVE_OWNER_PREVIEW } from './movePreview';
+import { useEffect, useState } from 'react';
+import { Activity, Medal, Trophy } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
+import { useAuth } from '@/lib/auth';
+import { moveCall, type MoveOwner, type MoveSettings, type ScoreSummary } from './moveService';
+
+export function MoveProfileBadge({target}:{target:string}) {
+  const {user,profile} = useAuth();
+  const key = JSON.stringify([user?.id,profile?.id,target]);
+  const [result,setResult] = useState<{key:string;summary:ScoreSummary}>();
+  useEffect(()=>{
+    if (!canUseMove(user?.id) || !user || !profile || profile.user_id !== user.id) return;
+    let active=true;
+    moveCall<ScoreSummary>('moveFitness',{uid:user.id,profileId:profile.id},{action:'summary',target})
+      .then(summary=>{if(active)setResult({key,summary});}).catch(()=>{if(active)setResult(undefined);});
+    return ()=>{active=false;};
+  },[key,user?.id,profile?.id,profile?.user_id,target]);
+  if(!canUseMove(user?.id) || result?.key !== key || !result.summary.visible || result.summary.points == null) return null;
+  return <Link className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full bg-lime-400/15 px-2 text-xs font-semibold" to={'/workout?score='+encodeURIComponent(target)} aria-label={'Move Score '+result.summary.points}><Activity size={14}/>MOVE {result.summary.points}</Link>;
+}
+
+type BoardRow = { id:string;name:string;avatar:string|null;points:number;level:number;rank:number };
+export function MoveRankings({owner}:{owner:MoveOwner}) {
+  const [period,setPeriod]=useState('week');
+  const [audience,setAudience]=useState('friends');
+  const [rows,setRows]=useState<BoardRow[]>([]);
+  const [cursor,setCursor]=useState<string|null>(null);
+  const [next,setNext]=useState<string|null>(null);
+  const [status,setStatus]=useState('Loading rankings…');
+  const [attempt,setAttempt]=useState(0);
+  const [finding,setFinding]=useState(false);
+  const [position,setPosition]=useState('');
+  useEffect(()=>{
+    let active=true;
+    if(!cursor){setRows([]);setPosition('');}
+    setNext(null);setStatus('Loading rankings…');
+    moveCall<{rows:BoardRow[];cursor:string|null}>('moveFitness',owner,{action:'board',period,audience,cursor})
+      .then(page=>{if(!active)return;setRows(old=>cursor?[...old,...page.rows.filter(r=>!old.some(x=>x.id===r.id))]:page.rows);setNext(page.cursor);setStatus('');})
+      .catch(()=>{if(active)setStatus('Rankings are unavailable.');});
+    return ()=>{active=false;};
+  },[owner.uid,owner.profileId,period,audience,cursor,attempt]);
+  return <section className="mv-panel mv-flow"><div className="mv-line"><h2>Leaderboards</h2><Trophy aria-hidden/></div>
+    <div className="mv-fields"><label>Audience<select disabled={finding} value={audience} onChange={e=>{setCursor(null);setAudience(e.target.value);}}><option value="friends">Friends</option><option value="community">Community</option></select></label>
+    <label>Period<select disabled={finding} value={period} onChange={e=>{setCursor(null);setPeriod(e.target.value);}}><option value="week">This week</option><option value="all">All time</option></select></label></div>
+    {period==='week'&&<p>The week resets Monday at 00:00 UTC.</p>}
+    <Button variant="outline" disabled={finding} onClick={async()=>{
+      setFinding(true);setPosition('Checking your position…');
+      try{
+        let pageCursor:string|null=null;
+        do{
+          const p:{rows:BoardRow[];cursor:string|null}=await moveCall('moveFitness',owner,{action:'board',period,audience,cursor:pageCursor,findMe:true});
+          if(p.rows[0]){setPosition('Your rank: '+p.rows[0].rank);return;}pageCursor=p.cursor;
+        }while(pageCursor);
+        setPosition('You are not listed on this leaderboard.');
+      }catch{setPosition('Rank could not be confirmed.');}finally{setFinding(false);}
+    }}>Find my rank</Button>{position&&<p role="status">{position}</p>}
+    <ol className="mv-board">{rows.map(r=><li key={r.id}><strong>{r.rank}</strong>{r.avatar&&<img alt="" src={r.avatar}/>}<span>{r.name}{r.id===owner.profileId?' (you)':''}<small>Level {r.level}</small></span><b>{r.points} pts</b></li>)}</ol>
+    {status?<p role="status">{status}</p>:!rows.length&&<p>No visible scores on this page.</p>}
+    {status==='Rankings are unavailable.'&&<Button onClick={()=>setAttempt(v=>v+1)}>Retry</Button>}
+    {next&&<Button variant="outline" onClick={()=>setCursor(next)}>More rankings</Button>}</section>;
+}
+
+export function FitnessSettings({owner,settings,onSave}:{owner:MoveOwner;settings:MoveSettings;onSave:(s:MoveSettings)=>void}) {
+  const [draft,setDraft]=useState(settings);
+  const [status,setStatus]=useState('');
+  const [busy,setBusy]=useState(false);
+  async function save() {setBusy(true);try{await moveCall('moveFitness',owner,{action:'settings',...draft});onSave(draft);setStatus('Saved to your account.');}catch{setStatus('Could not save. Community rankings require an eligible adult public account.');}finally{setBusy(false);}}
+  return <section className="mv-panel mv-flow"><h2>Fitness settings</h2>
+    <label>Share Move Score<select disabled={MOVE_OWNER_PREVIEW} value={draft.visibility} onChange={e=>setDraft({...draft,visibility:e.target.value as MoveSettings['visibility']})}><option value="private">Only me</option><option value="friends">Friends leaderboard</option><option value="community">Community and friends</option></select></label>
+    <label>Coach style<select value={draft.style} onChange={e=>setDraft({...draft,style:e.target.value as MoveSettings['style']})}><option value="calm">Calm and supportive</option><option value="energetic">Energetic gymbro</option><option value="direct">Straight to the point</option></select></label>
+    <label className="mv-choice"><input type="checkbox" checked={draft.sounds} onChange={e=>setDraft({...draft,sounds:e.target.checked})}/>Timer sounds</label>
+    <label className="mv-choice"><input type="checkbox" checked={draft.celebrations} onChange={e=>setDraft({...draft,celebrations:e.target.checked})}/>Workout celebrations</label>
+    <Button disabled={busy} onClick={save}>Save fitness settings</Button><p role="status">{status}</p></section>;
+}
+export function ScoreCard({summary}:{summary:ScoreSummary|null}) {
+  return <section className="mv-panel mv-score"><Medal aria-hidden/><div><h2>Move Score</h2>
+    {summary?.visible?<p><strong>{summary.points}</strong> points · Fitness level {summary.level}</p>:<p>Score unavailable</p>}</div></section>;
+}

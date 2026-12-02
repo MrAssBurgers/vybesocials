@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import Onboarding from './Onboarding';
 
+vi.mock('@/features/move/movePreview',()=>({canUseMove:(uid:string)=>uid==='alice'}));
 const state = vi.hoisted(() => ({
   uid: 'alice', epoch: 1,
   usernameMetadata: '',
@@ -27,7 +28,6 @@ vi.mock('@/lib/firebase/firestoreDb', () => ({ batchSet: (...args: unknown[]) =>
 vi.mock('@/lib/profilePrivate', () => ({ savePrivateProfileDateOfBirth: (...args: unknown[]) => state.birthday(...args) }));
 vi.mock('@/lib/username', async (importOriginal) => ({ ...await importOriginal<object>(), resolveSignupUsername: () => '', clearSignupUsername: () => state.clearUsername() }));
 vi.mock('@/lib/appleNameCapture', () => ({ readAppleProvidedName: () => null, isAppleAuthUser: () => false, clearAppleProvidedName: () => state.clearApple() }));
-vi.mock('@/lib/authReturnPath', () => ({ getPostLoginPath: () => '/home' }));
 vi.mock('@/lib/nativePerfMode', () => ({ isNativePerfMode: () => true }));
 vi.mock('@/lib/despiaBridge', () => ({ isIOSAppShell: () => false }));
 vi.mock('@/lib/haptics', () => ({ haptics: { tap: vi.fn(), impact: vi.fn(), success: vi.fn(), error: vi.fn() } }));
@@ -54,7 +54,14 @@ vi.mock('@/components/onboarding/LegalAcceptance', () => ({ LegalAcceptance: ({ 
 vi.mock('@/components/onboarding/AIVybeDesigner', () => ({ AIVybeDesigner: ({ onComplete }: { onComplete: () => void }) => <button onClick={onComplete}>Finish designer</button> }));
 
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; }); return { resolve, promise }; }
-function show() { return render(<MemoryRouter><Routes><Route path="/home" element={<p>Home destination</p>} /><Route path="*" element={<Onboarding />} /></Routes></MemoryRouter>); }
+function show() {
+  return render(<MemoryRouter><Routes>
+    <Route path="/home" element={<p>Home destination</p>} />
+    <Route path="/workout" element={<p>Fitness destination</p>} />
+    <Route path="/messages" element={<p>Message destination</p>} />
+    <Route path="*" element={<Onboarding />} />
+  </Routes></MemoryRouter>);
+}
 async function completeSteps(photo = false) {
   fireEvent.click(screen.getByRole('button', { name: 'Set test birthday' }));
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
@@ -129,6 +136,30 @@ describe('onboarding username editing', () => {
 });
 
 describe('account-bound onboarding persistence', () => {
+  it.each([
+    { skip: false, deepLink: false, destination: 'Fitness destination' },
+    { skip: true, deepLink: false, destination: 'Fitness destination' },
+    { skip: false, deepLink: true, destination: 'Message destination' },
+  ])('opens $destination after Fitness onboarding (skip=$skip)', async ({ skip, deepLink, destination }) => {
+    if (deepLink) sessionStorage.setItem('vybe.auth.return_path', '/messages');
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'Set test birthday' }));
+    const next = () => screen.getByRole('button', { name: 'Next' });
+    fireEvent.click(next());
+    expect(screen.getByRole('radio', { name: /Social/ })).toBeChecked();
+    expect(next()).toBeDisabled();
+    fireEvent.click(screen.getByRole('radio', { name: /Fitness/ }));
+    fireEvent.click(next());
+    fireEvent.click(next());
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Accept test terms' }));
+    if (skip) {
+      fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
+    } else {
+      fireEvent.click(screen.getByRole('button', { name: 'Design your VYBE' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Finish designer' }));
+    }
+    await screen.findByText(destination);
+  });
   it('returns a confirmed existing account to Home without another bootstrap read', () => {
     state.profile.onboarding_completed = true; show();
     expect(screen.getByText('Home destination')).toBeInTheDocument();

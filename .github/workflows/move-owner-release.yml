@@ -1,0 +1,28 @@
+name: Release owner-only MOVE backend
+on:
+  push:
+    branches: [release/move-owner-preview]
+permissions:
+  contents: read
+concurrency:
+  group: move-owner-production-backend
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci && npm ci --prefix functions
+      - run: npm run build --prefix functions
+      - run: npm run test -- --maxWorkers=3 src/lib/moveOwnerPreview.test.ts src/pages/Workout.test.tsx src/pages/Onboarding.test.tsx
+      - name: Authenticate to the existing Firebase project
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_VYBE_DAAAB }}
+      - name: Activate the owner rule and deploy MOVE callables
+        run: node scripts/release-move-owner.mjs

@@ -22,6 +22,7 @@ import { PremiumMemeBanMenuItem } from '@/components/premium/PremiumMemeBanItems
 import { QuickSafetyActions } from '@/components/safety/QuickSafetyActions';
 import { useUserStatusById } from '@/hooks/useUserStatus';
 import { VybeScore } from '@/components/profile/VybeScore';
+import { MoveProfileBadge } from '@/features/move/MoveProgress';
 import { useUserAbout } from '@/hooks/useUserAbout';
 import { FollowersFollowingSheet } from '@/components/profile/FollowersFollowingSheet';
 
@@ -259,6 +260,7 @@ export function ProfileHeroCard({
         {/* Full-width chip strip — vybe score · title · badges. Horizontally scrolls if overflow. */}
         <div className="flex items-center gap-1.5 mt-3 overflow-x-auto no-scrollbar -mx-1 px-1">
           <VybeScore profileId={profile.id} isOwnProfile={isOwnProfile} />
+          {isOwnProfile && <MoveProfileBadge target={profile.id}/>}
           {lockerData?.equippedTitle && (
             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-gradient-to-r from-primary/20 to-accent/20 border border-primary/30 text-primary h-6 flex-shrink-0">
               {lockerData.equippedTitle}

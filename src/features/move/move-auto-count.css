@@ -1,0 +1,13 @@
+.mv-counter {
+  display: grid;
+  gap: .65rem;
+  min-width: 0;
+  padding: .875rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: .875rem;
+}
+.mv-counter h3 { display: flex; align-items: baseline; flex-wrap: wrap; gap: .5rem; }
+.mv-counter small, .mv-counter a { font-size: .8rem; }
+.mv-counter a { justify-self: start; text-decoration: underline; }
+.mv-counter video { width: 100%; max-height: 38vh; object-fit: contain; background: #14171b; border-radius: .625rem; }
+.mv-counter output { font-size: 1.5rem; font-variant-numeric: tabular-nums; font-weight: 650; }

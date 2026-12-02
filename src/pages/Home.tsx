@@ -1,3 +1,4 @@
+import { canUseMove } from '@/features/move/movePreview';
 import { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -329,6 +330,7 @@ export default function HomePage({ isInviteMode = false }: HomePageProps) {
 
           {/* Dynamic ordered widget list */}
           <HomeWidgetRenderer
+            showAreaSwitch={canUseMove(user?.id) && !isInviteMode}
             customizerOpen={customizerOpen}
             onCustomize={() => setCustomizerOpen(true)}
             activeTab={activeTab}

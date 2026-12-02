@@ -1,3 +1,49 @@
+## December 2, 2026 - Owner-only release candidate
+
+The owner-only preview uses the canonical Firebase Auth UID from the founder migration. Home, Explore tools, profile, onboarding and the workout route enforce the same audience. Other accounts return to Home on a workout deep link. Partner invites, external workout cards and public rankings are disabled during the preview. The four server callables enforce the rollout independently of the UI. The journal and preferences rule checks both founder UID and ownership of the target profile.
+
+Release the guarded Firebase backend on the dedicated release branch first. Its workflow preserves the active Firestore rules outside the one reviewed profile-subcollection change and targets only the MOVE callables. The lobby returns no shared rooms during the preview and uses no new index. Once that workflow succeeds, fast-forward production and verify the live Hosting version.
+
+## December 2, 2026 - VYBE MOVE and GymBro
+
+On the local feature/social-fitness branch, Social and Fitness sit together on Home. Choosing Fitness during onboarding opens the workout area. Users can preview an adapted session, log or skip sets, resume a timer, review progress and control sound, celebrations and score visibility. Dashboard, chart, exercise and session transitions respect reduced motion.
+
+GymBro supports invitations from a profile, DM, dashboard or plan. Two users can accept, ready up, train at their own pace, reconnect, chat, react and continue solo. Shared cards carry workout templates and optional completion details. Verified rewards use an account-bound activity and one receipt per planned set, daily and weekly caps and opt-in rankings. Coach supports AI conversation, branch research, equipment photos and manual confirmation, private preferences, four adaptable recipes, servings, pantry-based shopping lists and ingredient pricing.
+
+The walkthrough, scoring formula, data boundaries and release steps are in [VYBE MOVE](docs/VYBE_MOVE.md). The full suite passed 5,598 tests with six skipped. The 81 focused fitness tests, application and Functions builds, frontend type check and lint also passed. Automated backend checks used an in-memory adapter. The local Firebase Emulator Hub failed to become reachable on port 4500.
+
+Next three tasks are to validate the shared flows against Firebase with two signed-in test devices, exercise provider-backed lookup and camera handoff, and release the matched backend and Hosting versions when publication is requested.
+
+## December 2, 2026 – Social and Fitness on Home
+
+The local feature/social-fitness branch builds on MOVE integration commit 0dfc11f. Signed-in Home has a Social / Fitness switch above Stories. Fitness opens the existing MOVE workout journal, guided sessions, timers and history. The dashboard links back to Social. During a session the existing Workout dashboard action provides the return path.
+
+Onboarding now asks where to start. Social is selected initially. Choosing Fitness makes social feed interests optional and opens MOVE after successful setup, including when optional profile setup is skipped. A saved return link or invite flow takes precedence. The choice controls the first destination after onboarding.
+
+The production build, lint, TypeScript check and 29 focused integration tests passed. The full suite passed 5,584 tests with six skipped. The controls were tested with the React router and synthetic accounts. Browser visual review was blocked because the local preview was unreachable from the connected browser.
+
+Next checks before release are a signed-in narrow-screen visual review, a real-device workout round trip, and publication when requested.
+
+## December 2, 2026 - VYBE MOVE manual workout preview
+
+Open Home → Explore tools → VYBE MOVE, or open `/workout` after signing in. The route uses the current VYBE account and its owned profile. The two strength plans draw on a 21-movement catalog. Readiness, session length, equipment, restrictions and logged effort determine the session. Running and paused timers, individual sets, partial finishes, optional cardio and completed workouts persist in the private workout journal. The dashboard shows the user's training week and history. Each exercise has an original illustration or hold position, with paused and reduced-motion views.
+
+During a signed-in emulator browser run at 320 CSS pixels, a 15-minute A session kept a paused rest checkpoint and three logged sets through a route refresh. At 1280 pixels a B session kept a single set after an early finish. The workout route worked with keyboard focus and reduced motion. Independent Firebase SDK checks verified another account could not read or change the demo journal and two clients could read the same paused deadline. The journal uses account-scoped IndexedDB and revision-checked writes under `profiles/{profileId}/move_sessions`. These editable training records are never proof of reward eligibility.
+
+The private JSON importer accepts finished and partial workouts. A signed-in demo account imported one synthetic workout, retained all 8 reps at 20 kg after reloading, and skipped the duplicate on reimport. Compatibility with the original standalone tracker awaits an export sample. The experimental bodyweight squat counter uses the default-off `VITE_MOVE_AUTO_COUNT` build setting. Generated-video checks exercised local model startup and camera cleanup. Real-phone counting accuracy and depth support still need device testing.
+
+The full local test run passed 5,568 tests with six skipped. The application build and lint checks passed.
+
+Remaining work includes server awards, the Move Score profile badge, rankings that respect account privacy, physical-device tests and a final visual review. The GymBro plan stays deferred until the full MOVE experience passes personal visual review.
+
+## December 2, 2026 — VYBE MOVE rest timer
+
+The rest timer component in `src/features/move/MoveRestTimer.tsx` is ready for the manual workout route. Its caller saves a running deadline or paused remainder in the workout checkpoint and advances on the user's Next set action. Four component tests pass. A local browser check at 320 CSS pixels confirmed pause, keyboard resume and advance, visible 44-pixel controls, and a readable countdown with reduced motion. The app build, typecheck and lint passed. This check exercised the component in isolation.
+
+Next, wire the timer into the signed-in workout, test account-owned persistence and rewards on the local Firebase emulators, and review the real workout on narrow and expanded screens. DAX can record results against the cases in `test-plan.md`.
+
+GymBro and Vybe AI GymBro are deferred until BossMan personally reviews the working MOVE experience and is satisfied with its visual polish. The original, complete brief is saved in the OpenBot Shared folder under VYBE Plans / GymBro and Vybe AI GymBro - deferred.txt.
+
 ## RELEASE CANDIDATE (2026-11-30) — Home conversations first
 
 The user explicitly requested publication in the VYBE channel. Prepared an isolated release checkout from production main plus the previously committed publication guidance; copied only the eleven Home files whose hashes match the completed Design Critic review. Other local settings, privacy, drafts, community and profile improvements stay untouched in the development checkout and are not included in this release.
@@ -11633,3 +11679,15 @@ Native source/runtime fixes remain local at4656034 in the separate candidate che
 Actual regressions in Onboarding.test.tsx fail all three before the repair and pass all 18 after. Headless Chrome with a 393x852 mobile viewport and synthetic account/availability responses exercised the actual Onboarding and both username components using select/backspace, replacement typing and a late availability reply. All browser assertions passed. Build, typecheck and lint passed. Full test run is a separate release gate. No backend or provider update is required for the username patch.
 
 The first-launch V cover candidate remains in the separate Android source line. It has isolated runtime proof and needs a signed Play test build and cold-launch proof. The exact Despia export routes Google through Chrome Custom Tabs. Inspection of the exported Firebase configuration for com.despia.vybe found one web OAuth entry and zero Android OAuth entries. This is export evidence, not the authenticated provider dashboard. The post-Google delay has not been measured end to end. Next steps are a timed real Google return broken down into callback exchange, Firebase sign-in and VYBE profile/confirmation, verifying Android OAuth registration and the Play certificate before integration, and a signed Play cold-start and new-account run. Respect the pending Windows screen-control handoff from the earlier Escape and retain unmatched native/back-end changes in their separate checkouts.
+
+## December 2, 2026 — First server-confirmed MOVE set award
+
+The callable `moveWorkoutReward` allocates a new native workout's budget during warmup and awards planned sets in order. Both actions require the current Firebase UID, owned VYBE profile, and session UUID. Enforced App Check applies outside the isolated preview test. An authenticated manual set is self-reported. The service validates the exercise and amount against the allocated plan and its server clock. Private journal edits and imported history earn no credits on their own.
+
+For allocation, send `action: "allocate"`, `expectedOwnerUid`, `expectedProfileId`, `sessionId`, `routine` and an ordered `plan` of `{exerciseId, sets}`. The result contains `openedAt`, `plannedSets` and `budgetXp`. For an award, send `action: "awardSet"`, the same identity and session fields, a zero-based set `ordinal`, `exerciseId` and the confirmed `amount`. The receipt reports this set's `fitnessXp`, the account's `totalFitnessXp` at award time, `awardedAt`, `limit` when capped, and `replayed`. Retrying the same result returns the original receipt. Global XP and VYBE Score are independent.
+
+Policy version 1 allocates the lesser of 24 XP and 8 XP per planned set. Divide this pool equally using whole points, assigning any remainder to the first slots. Cap awards across sessions at 24 per UTC day and 72 per UTC week starting Monday. Enrollment is limited to 12 starts per UTC day. Sessions expire after four hours. A minimum of five seconds from enrollment and 15 seconds between awards limits rapid requests. The clock thresholds govern reward processing only and are independent of recommended exercise rest times.
+
+Verification on the backend checkout passed the Functions build, app build, lint and full suite (5,524 tests passed, six skipped). Build the current Functions with `npm --prefix functions run build` before running `node scripts/test-move-reward-set.mjs` with the demo Auth and Firestore emulators. Two concurrent requests and a later retry yielded one receipt and eight total XP. Checks covered signed-out and foreign accounts, required attestation, stable allocation, workout and time eligibility, repeated or altered results, partial and zero awards at caps, and unchanged global balances. Each test run cleaned up its synthetic accounts. Local work only.
+
+Next: connect confirmed receipts to the workout UI; implement and test the completion breakdown; verify profile visibility and rankings before release.

@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Compass, Dna, LayoutGrid, MoreHorizontal, ShoppingBag, Users, Wallet, X } from 'lucide-react';
+import { Compass, Dna, Dumbbell, LayoutGrid, MoreHorizontal, ShoppingBag, Users, Wallet, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -10,10 +10,11 @@ const tools = [
   { label: 'Wallet', path: '/wallet', icon: Wallet },
   { label: 'Shop', path: '/marketplace', icon: ShoppingBag },
   { label: 'VYBE DNA', path: '/vybe-dna', icon: Dna },
+  { label: 'VYBE MOVE', path: '/workout', icon: Dumbbell },
 ];
 const toolClass = 'flex min-h-16 min-w-0 items-center gap-3 rounded-2xl border border-border/50 bg-card/70 px-4 py-3 text-left text-sm font-semibold hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
 
-export function HomeToolsHeader({ onCustomize, children }: { onCustomize?: () => void; children?: ReactNode }) {
+export function HomeToolsHeader({ onCustomize, children, showFitness = false }: { showFitness?: boolean; onCustomize?: () => void; children?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const openFriendAfterClose = useRef(false);
   return (
@@ -46,7 +47,7 @@ export function HomeToolsHeader({ onCustomize, children }: { onCustomize?: () =>
             </div>
             <div className="min-h-0 overflow-y-auto p-4">
               <nav aria-label="VYBE tools" className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 9rem), 1fr))' }}>
-                {tools.map(({ label, path, icon: Icon }) => (
+                {tools.filter(tool => tool.path !== '/workout' || showFitness).map(({ label, path, icon: Icon }) => (
                   <SheetClose asChild key={path}>
                     <Link to={path} className={toolClass}><Icon className="h-5 w-5 shrink-0 text-primary" aria-hidden /><span>{label}</span></Link>
                   </SheetClose>

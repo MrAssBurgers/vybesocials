@@ -1,0 +1,47 @@
+.mv-tabs {display:flex; flex-wrap:wrap; gap:.25rem; padding:.3rem; margin-block:.75rem 1.1rem; border-bottom:1px solid hsl(var(--border));}
+.mv-tabs button {position:relative; min-height:44px; padding:.6rem .8rem; font-size:.9rem; font-weight:650; color:hsl(var(--muted-foreground)); border-radius:.8rem;}
+.mv-tabs button[aria-pressed=true] {background:hsl(var(--muted)); color:hsl(var(--foreground));}
+.mv-tabs button[aria-pressed=true]::after {content:""; position:absolute; bottom:3px; left:35%; right:35%; height:2px; border-radius:2px; background:currentColor; animation:mv-notch .22s ease-out both;}
+.mv-rhythm {display:flex; align-items:center; gap:1.2rem;}
+.mv-orbit {width:clamp(6rem,16vw,9rem); flex:none; position:relative;}
+.mv-orbit svg {width:100%; height:auto;}
+.mv-orbit b {position:absolute; inset:0; display:grid; place-content:center; grid-auto-flow:column; align-items:baseline; gap:.15rem; font-size:1.65rem; font-variant-numeric:tabular-nums;}
+.mv-orbit small {font-size:.85rem; opacity:.75;}
+.mv-rhythm small,.mv-board small,.mv-partner small {color:hsl(var(--muted-foreground));}
+.mv-orbit-fill {animation:mv-ring .85s ease-out backwards;transition:stroke-dashoffset .5s ease-out;}
+.mv-dashboard>.mv-hero {background:radial-gradient(ellipse at 90% 10%,#335d54,transparent 54%),linear-gradient(125deg,#121b20,#1c322c 65%,#253d33);}
+.mv-hero .mv-lanes i {animation:mv-lane .9s cubic-bezier(.2,.7,.2,1) backwards;}
+.mv-hero .mv-lanes i:nth-child(2) {animation-delay:.06s;}
+.mv-hero .mv-lanes i:nth-child(3) {animation-delay:.12s;}
+.mv-hero .mv-lanes i:nth-child(4) {animation-delay:.18s;}
+.mv-dashboard>.mv-panel,.mv-tab-pane,.mv-dialog li:last-child,.mv-buddy,.mv-feedback {animation:mv-rise .32s cubic-bezier(.2,.7,.2,1) backwards;}
+.mv-dashboard>.mv-panel:nth-child(3){animation-delay:.06s}
+.mv-page button {transition:transform .15s ease,background-color .15s ease;}
+.mv-page button:active:not(:disabled){transform:scale(.975);}
+.mv-board li,.mv-partner,.mv-score {display:flex;align-items:center;gap:.7rem; flex-wrap:wrap;}
+.mv-board li {border-bottom:1px solid hsl(var(--border));padding:.65rem 0;}
+.mv-board b {margin-left:auto;}.mv-board small {display:block;}
+.mv-partner img,.mv-board img {width:2rem;height:2rem;border-radius:50%;object-fit:cover;}
+.mv-buddy,.mv-dialog li {border:1px solid hsl(var(--border));border-radius:1rem;padding:1rem;}
+.mv-dialog li+li {margin-top:.45rem;}.mv-dialog [data-speaker=user]{margin-left:8%;background:hsl(var(--muted));}
+.mv-buddy-finish{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;padding:.85rem 1rem;border-radius:1rem;background:#233b35;color:#dbefa2;}
+.mv-buddy-finish svg{animation:mv-medal .65s both;}
+.mv-page[data-celebrations=false] .mv-buddy-finish svg{animation:none;}
+.mv-plan-list {display:grid;gap:.45rem;list-style:decimal;padding-left:1.5rem;}
+.mv-receipt>div,.mv-chip-awards li{display:flex;align-items:center;gap:.45rem;padding:.4rem;}
+.mv-receipt>div{justify-content:space-between;border-bottom:1px solid hsl(var(--border));}
+.mv-chip-awards{display:flex;flex-wrap:wrap;gap:.4rem;}.mv-chip-awards li{border:1px solid hsl(var(--border));border-radius:.8rem;font-size:.83rem;}
+.mv-chip-awards li[data-earned=true]{background:#233b35;color:#dcf999;}
+.mv-trend{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.35rem;align-items:end;}
+.mv-trend li{display:grid;justify-items:center;gap:.3rem;text-align:center;}.mv-trend i{width:min(100%,2.2rem);background:linear-gradient(#b6dc67,#348575);border-radius:.35rem;transform-origin:bottom;animation:mv-notch .6s both;}.mv-trend small{font-size:.72rem;}
+.mv-feedback {display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;padding:.7rem 1rem;border-radius:1rem;background:hsl(var(--muted));}
+.mv-summary[data-celebrate=true] .mv-kicker svg {animation:mv-medal .65s cubic-bezier(.2,.7,.2,1) both;}
+.mv-track i {transform-origin:bottom;animation:mv-notch .65s ease-out backwards;}
+@keyframes mv-rise {from {opacity:0;transform:translateY(8px);}to {opacity:1;transform:none;}}
+@keyframes mv-notch {from {transform:scale(.55);opacity:.25;}}
+@keyframes mv-lane {from {transform:translate(28px,12px) rotate(15deg);opacity:0;}}
+@keyframes mv-ring {from {stroke-dashoffset:100;}}
+@keyframes mv-medal {0%{transform:scale(.5) rotate(-18deg);}60%{transform:scale(1.22) rotate(8deg);}100%{transform:none;}}
+@media(max-width:35rem){.mv-rhythm{gap:.8rem}.mv-session-submit{position:sticky;bottom:calc(.5rem + env(safe-area-inset-bottom));z-index:2;min-height:48px;}.mv-tabs button{padding-inline:.55rem}}
+@media(prefers-reduced-motion:reduce){.mv-page *, .mv-page *::after {animation:none!important;transition:none!important;}}
+.reduce-motion .mv-page *, .reduce-motion .mv-page *::after,.mv-page[data-celebrations=false] .mv-summary * {animation:none!important;transition:none!important;}

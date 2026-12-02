@@ -25,14 +25,14 @@ vi.mock('@/components/ads/FeedAdCard', () => ({ getAdInterval: () => 10 }));
 vi.mock('@/lib/appScrollContainer', () => ({ scrollAppTo: vi.fn() }));
 vi.mock('@/lib/haptics', () => ({ triggerHaptic: vi.fn() }));
 import { HomeWidgetRenderer } from './HomeWidgetRenderer';
-function Fixture() {
+function Fixture({ showAreaSwitch = true }: { showAreaSwitch?: boolean }) {
  const [activeTab, setActiveTab] = useState('foryou');
  const common = { customizerOpen: false, activeTab, setActiveTab, showAds: false, navigate: vi.fn(), hasNewPosts: false, clearNewPosts: vi.fn(), handleRefresh: async () => {}, loadMoreRef: vi.fn() };
  const props: any = { ...common };
  for (const prefix of ['forYou', 'global', 'local']) {
    Object.assign(props, { [prefix + 'Posts']: state.posts, [prefix + 'Loading']: false, [prefix + 'Fetching']: false, [prefix + 'Error']: state.error });
  }
- return <MemoryRouter><HomeWidgetRenderer {...props} onRetryForYou={state.retry} hasNextForYou onLoadMoreForYou={state.next} /></MemoryRouter>;
+ return <MemoryRouter initialEntries={['/home']}><HomeWidgetRenderer {...props} showAreaSwitch={showAreaSwitch} onRetryForYou={state.retry} hasNextForYou onLoadMoreForYou={state.next} /></MemoryRouter>;
 }
 beforeEach(() => {
  vi.clearAllMocks(); state.error = false;
@@ -44,6 +44,8 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 it('keeps stories and feed adjacent ahead of saved promotional widgets without mutating preferences', () => {
  const before = JSON.stringify(state.widgets); render(<Fixture />);
  const stories = document.querySelector('[data-home-section="stories"]')!;
+ expect(screen.getByRole('link', { name: 'Social' })).toHaveAttribute('aria-current', 'page');
+ expect(stories.previousElementSibling).toContainElement(screen.getByRole('link', { name: 'Fitness' }));
  expect(stories.nextElementSibling).toHaveAttribute('data-home-section', 'feed');
  expect(screen.getByText('Compact stories')).toBeVisible();
  expect(screen.getAllByRole('article').filter(article => !article.closest('[style*="display: none"]'))).toHaveLength(1);
@@ -52,6 +54,10 @@ it('keeps stories and feed adjacent ahead of saved promotional widgets without m
  expect(screen.queryByText('Try Friend Link')).toBeNull();
  expect(JSON.stringify(state.widgets)).toBe(before);
  fireEvent.click(screen.getByRole('button', { name: 'Load more' })); expect(state.next).toHaveBeenCalledOnce();
+});
+it('keeps the area switch out of the invite Home', () => {
+ render(<Fixture showAreaSwitch={false} />);
+ expect(screen.queryByRole('navigation', { name: 'VYBE areas' })).toBeNull();
 });
 it('keeps feed tabs working and exposes retry for failed reads rather than a promotional empty state', () => {
  state.posts = []; state.error = true; render(<Fixture />);

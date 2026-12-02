@@ -40,6 +40,7 @@ import { openFriendLink } from '@/lib/friendLinkUi';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { FeedEmptyPage } from '@/components/feed/FeedEmptyPage';
 import { HomeToolsHeader } from './HomeToolsHeader';
+import { AreaSwitch } from './VybeAreas';
 import { isHomeToolWidget } from '@/lib/homeSurface';
 
 const FeedAdCard = lazy(() => import('@/components/ads/FeedAdCard').then(m => ({ default: m.FeedAdCard })));
@@ -123,6 +124,7 @@ const RENDERABLE_WIDGETS = new Set([
 ]);
 
 interface Props {
+  showAreaSwitch?: boolean;
   customizerOpen: boolean;
   onCustomize?: () => void;
   activeTab: string;
@@ -706,7 +708,7 @@ export function HomeWidgetRenderer(props: Props) {
   // Saved layouts are projected into tools without rewriting account preferences.
   return (
     <>
-      <HomeToolsHeader onCustomize={props.onCustomize}>
+      <HomeToolsHeader showFitness={props.showAreaSwitch} onCustomize={props.onCustomize}>
         <WidgetGrid>
           {enabledIds.filter(isHomeToolWidget).map(id => {
             const w = widgets.find(wi => wi.id === id);
@@ -732,6 +734,7 @@ export function HomeWidgetRenderer(props: Props) {
           })}
         </WidgetGrid>
       </HomeToolsHeader>
+      {props.showAreaSwitch && <div className="px-3 pb-2"><AreaSwitch /></div>}
       <section aria-label="Stories" className="mb-2" data-home-section="stories">
         <WidgetContent id="stories" props={props} />
       </section>

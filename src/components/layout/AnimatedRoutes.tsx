@@ -74,6 +74,7 @@ const FriendProfile = lazy(() => import("@/pages/FriendProfile"));
 
 // Secondary pages - lazy load but prefetch
 const Upload = lazy(() => import("@/pages/Upload"));
+const Workout = lazy(() => import("@/pages/Workout"));
 const MiniAppsEntry = lazy(() => import("@/pages/MiniAppsEntry"));
 const GameCapture = lazy(() => import("@/pages/GameCapture"));
 const ConnectGame = lazy(() => import("@/pages/ConnectGame"));
@@ -291,6 +292,7 @@ export function AnimatedRoutes() {
             
             {/* Secondary routes - lazy loaded but prefetched */}
             <Route path="/upload" element={<ProtectedRoute><Upload /></ProtectedRoute>} />
+            <Route path="/workout" element={<ProtectedRoute><RouteBoundary name="workout"><Workout /></RouteBoundary></ProtectedRoute>} />
             <Route path="/music-quiz" element={<ProtectedRoute><MusicPersonalityQuiz /></ProtectedRoute>} />
             <Route path="/p/:id" element={<ProtectedRoute><PostDetail /></ProtectedRoute>} />
             <Route path="/onboarding" element={<ProtectedRoute><Onboarding /></ProtectedRoute>} />

@@ -1,0 +1,183 @@
+import { useEffect, useRef, useState } from 'react';
+import { canUseMove } from '@/features/move/movePreview';
+import { Navigate, useSearchParams } from 'react-router-dom';
+import { GymBro,shareProgress,type BuddyPlan } from '@/features/move/GymBro';
+import { MoveCoach } from '@/features/move/MoveCoach';
+import { MovePlanShare,readSharedPlan } from '@/features/move/MovePlanShare';
+import { FitnessSettings,MoveRankings,ScoreCard } from '@/features/move/MoveProgress';
+import { RhythmRing,weeklyRhythm } from '@/features/move/MoveRhythm';
+import { MoveMilestones } from '@/features/move/MoveMilestones';
+import { moveCall,defaultSettings,type ScoreSummary } from '@/features/move/moveService';
+import { useMoveAwards } from '@/features/move/useMoveAwards';
+import { MoveAudioProvider } from '@/features/move/MoveAudio';
+import { MoveReceipt } from '@/features/move/MoveReceipt';
+import { Activity, ArrowLeft, ArrowRight, CheckCheck, CirclePause, Clock3, Dumbbell, History } from 'lucide-react';
+import { AreaSwitch } from '@/components/home/VybeAreas';
+import { Button } from '@/components/ui/button';
+import { useAuth } from '@/lib/auth';
+import { useMoveJournal } from '@/features/move/useMoveJournal';
+import { type MoveSession } from '@/features/move/moveWorkout';
+import { MoveSessionView, MoveSummary } from '@/features/move/MoveSessionView';
+import { MoveSetup } from '@/features/move/MoveSetup';
+import { MoveWeek } from '@/features/move/MoveWeek';
+import { MoveImport } from '@/features/move/MoveImport';
+import '@/features/move/move-workout.css';
+import '@/features/move/move-motion.css';
+import { calculateAgeFromDateOfBirth } from '@/lib/adPrivacy';
+import { getDocument } from '@/lib/firebase/firestoreDb';
+
+const formatSetCount = (n: number) => n + (n === 1 ? ' set' : ' sets');
+
+export default function WorkoutPage() {
+  const { user, profile } = useAuth();
+  const [query]=useSearchParams();
+  if (user && !canUseMove(user.id)) return <Navigate to="/home" replace/>;
+  if (!user || !profile || profile.user_id !== user.id) return <main className="mv-page"><p role="status">Opening your workout profile…</p></main>;
+  return <MoveWorkspace key={JSON.stringify([user.id,profile.id,query.toString()])} uid={user.id} profileId={profile.id}/>;
+}
+
+export function MoveWorkspace({uid, profileId}: {uid: string; profileId: string}) {
+  const [params]=useSearchParams();
+  const owner={uid,profileId};
+  const [tab,setTab]=useState(params.has('buddy')||params.has('lobby')?'GymBro':params.has('score')?'Progress':readSharedPlan(params)?'My plan':'Today');
+  const [preset,setPreset]=useState<(BuddyPlan & {equipment?:string[]})|undefined>();
+  const [room,setRoom]=useState<string|null>(null);
+  const buddyKey=(id:string)=>'vybe.move.buddy.'+JSON.stringify([uid,profileId,id]);
+  function bindRoom(id:string,roomId:string|null){
+    try{if(roomId)localStorage.setItem(buddyKey(id),roomId);else localStorage.removeItem(buddyKey(id));}catch{/* The server still owns membership. */}
+    setRoom(roomId);
+  }
+  function openEntry(id:string){
+    let linked=null;
+    try{linked=localStorage.getItem(buddyKey(id));}catch{/* Storage is optional. */}
+    setRoom(linked);setSelectedId(id);
+  }
+  const [socialNotice,setSocialNotice]=useState('');
+  const [summary,setSummary]=useState<ScoreSummary|null>(null);
+  const [otherScore,setOtherScore]=useState<ScoreSummary|null>(null);
+  const [settings,setSettings]=useState(defaultSettings);
+  const [scoreRevision,refreshScore]=useState(0);
+  const awards=useMoveAwards(owner,()=>refreshScore(n=>n+1));
+  const target=params.get('score');
+  useEffect(()=>{
+    let live=true;
+    moveCall<ScoreSummary>('moveFitness',owner,{action:'summary'}).then(r=>{if(live){setSummary(r);if(r.settings)setSettings(r.settings);}}).catch(()=>{});
+    setOtherScore(null);
+    if(target&&target!==profileId)moveCall<ScoreSummary>('moveFitness',owner,{action:'summary',target}).then(r=>{if(live)setOtherScore(r);}).catch(()=>{});
+    return ()=>{live=false;};
+  },[uid,profileId,target,scoreRevision]);
+  const journal = useMoveJournal(uid,profileId);
+  const [setup, setSetup] = useState(false);
+  const [selectedId, setSelectedId] = useState<string|null>(null);
+  const [writeError, setWriteError] = useState('');
+  const [failed, setFailed] = useState<MoveSession|null>(null);
+  const [youth, setYouth] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const writing = useRef(false);
+  const title = useRef<HTMLHeadingElement>(null);
+  const active = journal.entries.find(item => item.status === 'active');
+  const selected = journal.entries.find(item => item.id === selectedId);
+  const history = journal.entries.filter(item => item.status !== 'active');
+  const screenKey = setup ? 'setup' : selected ? selected.id + ':' + selected.phase + ':' + selected.exerciseIndex : 'dashboard';
+  const lastScreen = useRef(screenKey);
+  useEffect(() => {
+    let current = true;
+    void getDocument<{user_id: string; date_of_birth?: string}>('profile_private',profileId).then(record => {
+      const age = record?.user_id === uid && record.date_of_birth ? calculateAgeFromDateOfBirth(record.date_of_birth) : null;
+      if (current) setYouth(age == null || age < 18);
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [profileId,uid]);
+
+  useEffect(() => {
+    if (screenKey !== lastScreen.current) title.current?.focus();
+    lastScreen.current = screenKey;
+  }, [screenKey]);
+
+  async function save(session: MoveSession) {
+    if (writing.current) return;
+    writing.current = true;
+    setBusy(true);
+    setWriteError('');
+    try {
+      if (await journal.save(session)) {
+        const previous=journal.entries.find(item=>item.id===session.id);
+        if (!previous && session.phase==='warmup') awards.request(session,null);
+        if(previous && (session.skipped?.length??0)>(previous.skipped?.length??0))awards.skip(session);
+        if (previous && session.logs.length===previous.logs.length+1) awards.request(session,session.logs.length-1);
+        if(room)bindRoom(session.id,room);
+        if(room)void shareProgress(owner,room,session).then(()=>setSocialNotice('')).catch(()=>setSocialNotice('Your workout is saved. Buddy progress could not sync.'));
+        setFailed(null);
+        setSelectedId(session.id);
+        setSetup(false);
+      } else { setFailed(session); setWriteError('This change could not be saved. Try again before leaving.'); }
+    } catch { setFailed(session); setWriteError('This change could not be saved. Try again before leaving.'); }
+    finally { writing.current = false; setBusy(false); }
+  }
+  function dashboard() { setSelectedId(null); setSetup(false); setWriteError(''); setFailed(null); setTab('Today'); }
+  function openPlan(plan:BuddyPlan,equipment?:string[]) {
+    if(plan.sessionId&&plan.roomId){
+      const linked=journal.entries.find(s=>s.id===plan.sessionId);
+      if(!linked){setSocialNotice('Your personal workout has not synced yet. Refresh your journal before joining.');return;}
+      bindRoom(linked.id,plan.roomId);setSelectedId(linked.id);return;
+    }
+    if(active){
+      if(plan.roomId && active.routine!==plan.routine){setSocialNotice('Finish or save your current workout before joining a different plan.');return;}
+      bindRoom(active.id,plan.roomId??null);setSelectedId(active.id);
+      if(plan.roomId)void shareProgress(owner,plan.roomId,active).catch(()=>setSocialNotice('Could not sync buddy progress.'));
+      return;
+    }
+    setRoom(plan.roomId??null);setPreset({...plan,equipment});setSetup(true);setSelectedId(null);
+  }
+  const plan=preset??readSharedPlan(params)??{routine:'A' as const,minutes:30};
+  const openBuddy=(p:BuddyPlan)=>{setPreset(p);setSelectedId(null);setSetup(false);setTab('GymBro');};
+  const syncLabels = {loading:'Checking your account',synced:'Saved to your account',pending:'Saved on this device · sync pending',syncing:'Syncing to your account',offline:'Offline · sync pending',conflict:'Two copies need review',error:'Sync needs attention'};
+  const heading = setup ? 'Get ready' : selected ? (selected.status === 'active' ? 'Your session' : 'Session recap') : 'VYBE MOVE';
+  return <MoveAudioProvider enabled={settings.sounds}><main className="mv-page" data-celebrations={settings.celebrations}>
+    <div className="mv-wrap">
+      {setup || selected ? <button type="button" className="mv-back" onClick={dashboard}><ArrowLeft aria-hidden/>Workout dashboard</button> :
+        <AreaSwitch />}
+      <header className="mv-title"><div className="mv-brand"><Activity aria-hidden/><span>{setup || selected ? 'VYBE MOVE' : 'Training'}</span></div><h1 ref={title} tabIndex={-1}>{heading}</h1></header>
+      {(!journal.ready && !journal.entries.length) ? <p role="status">Loading workouts…</p> : <>
+        {!setup&&!selected&&<nav className="mv-tabs" aria-label="Fitness dashboard">{['Today','My plan','Progress','GymBro','Coach','You'].map(name=><button key={name} aria-pressed={name===tab} onClick={()=>setTab(name)}>{name}</button>)}</nav>}
+        {setup ? <MoveSetup entries={journal.entries} preset={preset} onStart={save} onCancel={dashboard} busy={busy} youth={youth}/> :
+          selected ? (selected.status === 'active' ? <MoveSessionView session={selected} busy={busy || journal.conflicts.some(item => item.id === selected.id)} change={save}/> : <MoveSummary session={selected} busy={busy} change={save}/>) :
+          tab==='GymBro'?<GymBro owner={owner} initialFriend={params.get('buddy')??undefined} plan={plan} onTrain={openPlan} activeRoom={room} onBind={setRoom} onLeave={()=>setRoom(null)}/>:
+          tab==='Coach'?<MoveCoach owner={owner} progress={weeklyRhythm(journal.entries)} style={settings.style} onPlan={openPlan}/>:
+          tab==='My plan'?<MovePlanShare owner={owner} plan={plan} onStart={openPlan} onBuddy={openBuddy}/>:
+          tab==='You'?<FitnessSettings key={JSON.stringify(settings)} owner={owner} settings={settings} onSave={setSettings}/>:
+          tab==='Progress'?<div className="mv-flow mv-tab-pane"><ScoreCard summary={target&&target!==profileId?otherScore:summary}/>
+            <MoveMilestones entries={journal.entries}/><MoveRankings owner={owner}/></div>:
+            <div className="mv-dashboard">
+              <section className="mv-hero">
+                <div className="mv-lanes" aria-hidden="true"><i/><i/><i/><i/></div>
+                <div className="mv-kicker"><Dumbbell aria-hidden/>{active ? 'In progress' : 'Guided strength'}</div>
+                <h2>{active ? 'Pick up where you left off.' : 'Your next workout.'}</h2>
+                <p>{active ? 'Workout ' + active.routine + ' · ' + formatSetCount(active.logs.length) + ' logged' : 'Choose a strength session that fits your time and equipment.'}</p>
+                <Button size="lg" onClick={() => { if (active) openEntry(active.id); else {setRoom(null);setPreset(undefined);setSetup(true);} }}>{active ? 'Resume workout' : 'Start a workout'}<ArrowRight aria-hidden/></Button>
+              </section>
+              <RhythmRing entries={journal.entries}/>
+              <section className="mv-panel mv-history">
+                <div className="mv-line"><h2>Workout history</h2><History aria-hidden/></div>
+                {history.length === 0 ? <p>Your finished and partial workouts will appear here.</p> :
+                  <ul className="mv-history-list">{history.map(item => <li key={item.id}><button type="button" onClick={() => openEntry(item.id)}>
+                    {item.status === 'completed' ? <CheckCheck aria-hidden/> : <CirclePause aria-hidden/>}
+                    <span><strong>Workout {item.routine}</strong><small>{new Date(item.startedAt).toLocaleDateString(undefined,{month:'short',day:'numeric'})} · {formatSetCount(item.logs.length)} · {item.status === 'partial' ? 'Partial' : 'Completed'}{item.provenance === 'imported' ? ' · Imported' : ''}</small></span><ArrowRight aria-hidden/>
+                  </button></li>)}</ul>}
+                {journal.entries.filter(item => item.status === 'active' && item.id !== active?.id).map(item => <Button variant="outline" key={item.id} onClick={() => openEntry(item.id)}>Resume workout {item.routine} · {new Date(item.startedAt).toLocaleDateString()}</Button>)}
+              </section>
+              <MoveWeek entries={journal.entries}/>
+              <MoveImport entries={journal.entries} onSave={journal.save}/>
+            </div>}
+      </>}
+      {selected&&selected.status!=='active'&&<MovePlanShare owner={owner} plan={{routine:selected.routine,minutes:selected.availableMinutes??30}} session={selected} onStart={openPlan} onBuddy={openBuddy}/>}
+      {selected&&selected.status!=='active'&&<MoveReceipt key={selected.id} owner={owner} session={selected} revision={scoreRevision}/>}
+      {selected&&room&&<GymBro owner={owner} plan={plan} onTrain={openPlan} session={selected} activeRoom={room} onBind={setRoom} onLeave={()=>bindRoom(selected.id,null)}/>}
+      {selected&&awards.notice&&<div className="mv-feedback" key={awards.notice} role="status">{awards.notice}{awards.retry&&<Button variant="outline" onClick={awards.retry}>Retry XP</Button>}</div>}
+      {socialNotice&&<p role="status">{socialNotice}</p>}
+      <div className="mv-sync" role="status"><Clock3 aria-hidden/>{syncLabels[journal.syncState]}</div>
+      {(writeError || journal.error) && <div className="mv-panel mv-flow" role="alert"><p>{writeError || journal.error}</p><Button variant="outline" onClick={() => failed ? save(failed) : journal.retry()}>{failed ? 'Retry save' : 'Retry sync'}</Button></div>}
+      {journal.conflicts.map(item => <article key={item.id} className="mv-panel mv-flow"><h2>Choose a workout copy</h2><p>Workout {item.local.routine} was edited on two devices. Your copy has {item.local.logs.length} sets. {item.remote ? 'The account copy has ' + item.remote.logs.length + ' sets.' : 'The account copy was removed.'}</p><div className="mv-actions"><Button onClick={() => journal.resolveConflict(item.id,'local')}>Keep this device’s copy</Button><Button variant="outline" onClick={() => journal.resolveConflict(item.id,'remote')}>Use account copy</Button></div></article>)}
+    </div>
+  </main></MoveAudioProvider>;
+}

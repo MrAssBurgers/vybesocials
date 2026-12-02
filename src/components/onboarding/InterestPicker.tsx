@@ -26,11 +26,12 @@ const interests = [
 ];
 
 interface InterestPickerProps {
+  optional?: boolean;
   selected: string[];
   onChange: (interests: string[]) => void;
 }
 
-export function InterestPicker({ selected, onChange }: InterestPickerProps) {
+export function InterestPicker({ selected, onChange, optional = false }: InterestPickerProps) {
   const { t } = useTranslation();
 
   const toggleInterest = (id: string) => {
@@ -45,7 +46,7 @@ export function InterestPicker({ selected, onChange }: InterestPickerProps) {
     <div className="space-y-6">
       <div className="text-center">
         <h2 className="text-2xl font-bold gradient-text">{t('onboarding.step1Title')}</h2>
-        <p className="text-muted-foreground mt-2">{t('onboarding.step1Subtitle')}</p>
+        <p className="text-muted-foreground mt-2">{optional ? 'You can also choose interests for your social feed.' : t('onboarding.step1Subtitle')}</p>
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -81,7 +82,7 @@ export function InterestPicker({ selected, onChange }: InterestPickerProps) {
       </div>
 
       <p className="text-center text-sm text-muted-foreground">
-        {selected.length} selected (pick at least 3)
+        {selected.length} selected{optional ? ' (optional)' : ' (pick at least 3)'}
       </p>
 
       {/* Level-up tip: explain that creator level boosts reach */}

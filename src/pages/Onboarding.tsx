@@ -1,3 +1,4 @@
+import { canUseMove } from '@/features/move/movePreview';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
@@ -6,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { VYBELogo } from '@/components/ui/VYBELogo';
 import { UsernameSetup } from '@/components/onboarding/UsernameSetup';
 import { InterestPicker } from '@/components/onboarding/InterestPicker';
+import { StartingAreaPicker, type AreaPath } from '@/components/home/VybeAreas';
 import { CreatorSuggestions } from '@/components/onboarding/CreatorSuggestions';
 import { ProfileSetup } from '@/components/onboarding/ProfileSetup';
 import { AgeSetup } from '@/components/onboarding/AgeSetup';
@@ -203,6 +205,8 @@ function OnboardingFlow({ onInviteNavigate, isInviteMode = false }: OnboardingPr
   const username = usernameDraft ?? usableSuggestion;
   const usernameValid = usernameDraft === null ? !!usableSuggestion : checkedUsernameValid;
   const [interests, setInterests] = useState<string[]>([]);
+  const [chosenArea, setStartingArea] = useState<AreaPath>('/home');
+  const startingArea = canUseMove(user?.id) ? chosenArea : '/home';
   const [following, setFollowing] = useState<string[]>([]);
   const [profileData, setProfileData] = useState({
     firstName: '',
@@ -216,14 +220,16 @@ function OnboardingFlow({ onInviteNavigate, isInviteMode = false }: OnboardingPr
   const [dateOfBirth, setDateOfBirth] = useState<Date | null>(null);
   const [legalAccepted, setLegalAccepted] = useState(false);
   const pendingDesignerRef = useRef(false);
+  const leavingOnboarding = useRef(false);
 
   // This form only mounts with a checked current profile. Re-reading it here
   // would duplicate bootstrap and delay returning users on every sign-in.
   useEffect(() => {
-    if (!user || showAIDesigner || pendingDesignerRef.current || busyRef.current) return;
+    if (!user || showAIDesigner || pendingDesignerRef.current || busyRef.current || leavingOnboarding.current) return;
     try {
       captureGuard()();
       if (profile?.user_id === user.id && profile.onboarding_completed === true) {
+        leavingOnboarding.current = true;
         navigate(getPostLoginPath('/home'), { replace: true });
       }
     } catch { /* The account gate owns replacement sessions. */ }
@@ -263,7 +269,7 @@ function OnboardingFlow({ onInviteNavigate, isInviteMode = false }: OnboardingPr
     switch (s) {
       case 1: return usernameValid; // Username
       case 2: return dateOfBirth !== null && ageInYears(dateOfBirth) >= 13;
-      case 3: return interests.length >= 3; // Interests
+      case 3: return startingArea === '/workout' || interests.length >= 3;
       case 4: {
         // Guideline 4 / SIWA: do not re-require name Apple already provided (or skip name when Apple auth).
         if (appleUser) {
@@ -285,6 +291,7 @@ function OnboardingFlow({ onInviteNavigate, isInviteMode = false }: OnboardingPr
     usernameValid,
     dateOfBirth,
     interests.length,
+    startingArea,
     profileData.displayName,
     profileData.firstName.length,
     profileData.lastName.length,
@@ -411,6 +418,16 @@ function OnboardingFlow({ onInviteNavigate, isInviteMode = false }: OnboardingPr
     }
   };
 
+  function openStartingArea() {
+    leavingOnboarding.current = true;
+    window.dispatchEvent(new CustomEvent('onboarding-completed'));
+    if (isInviteMode && onInviteNavigate) {
+      onInviteNavigate('home');
+    } else {
+      navigate(getPostLoginPath(startingArea), { replace: true });
+    }
+  }
+
   const handleDesignerComplete = async () => {
     if (busyRef.current) return;
     let guard: () => void;
@@ -426,14 +443,9 @@ function OnboardingFlow({ onInviteNavigate, isInviteMode = false }: OnboardingPr
       return;
     }
     pendingDesignerRef.current = false;
-    window.dispatchEvent(new CustomEvent('onboarding-completed'));
     toast.success('Welcome to VYBE! 🎉');
     
-    if (isInviteMode && onInviteNavigate) {
-      onInviteNavigate('home');
-    } else {
-      navigate(getPostLoginPath('/home'), { replace: true });
-    }
+    openStartingArea();
   };
 
   const handleSkip = async () => {
@@ -474,14 +486,8 @@ function OnboardingFlow({ onInviteNavigate, isInviteMode = false }: OnboardingPr
       const fresh = await refreshProfile();
       guard();
       if (fresh?.user_id !== user.id || fresh.onboarding_completed !== true) throw new Error('Profile confirmation failed.');
-      window.dispatchEvent(new CustomEvent('onboarding-completed'));
       toast.info('You can finish your profile anytime in Settings.');
-
-      if (isInviteMode && onInviteNavigate) {
-        onInviteNavigate('home');
-      } else {
-        navigate(getPostLoginPath('/home'), { replace: true });
-      }
+      openStartingArea();
     } catch {
       try { guard(); } catch { return; }
       setSaveError('Your profile could not be saved. Please try again.');
@@ -532,7 +538,8 @@ function OnboardingFlow({ onInviteNavigate, isInviteMode = false }: OnboardingPr
       case 3:
         return (
           <div className="space-y-6">
-            <InterestPicker selected={interests} onChange={setInterests} />
+            {!isInviteMode && canUseMove(user?.id) && <StartingAreaPicker value={startingArea} onChange={setStartingArea} />}
+            <InterestPicker selected={interests} onChange={setInterests} optional={startingArea === '/workout'} />
             {interests.length >= 3 && (
               <div className="space-y-2">
                 <button

@@ -380,7 +380,10 @@ service cloud.firestore {
     // Rules v2 recursive wildcards also match zero segments. Require a full
     // child document so this rule cannot bypass the profile's own field guards.
     match /profiles/{userId}/{collectionId}/{documentId}/{sub=**} {
-      allow read, write: if signedIn() && (ownsProfileId(userId) || isAdmin());
+      allow read, write: if signedIn() && (
+        (collectionId in ['move_sessions','move_preferences']
+          && request.auth.uid == '703760a8-1245-4fc1-b242-32619ecc0ef3' && ownsProfileId(userId))
+        || (!(collectionId in ['move_sessions','move_preferences']) && (ownsProfileId(userId) || isAdmin())));
     }
 
     // ---------- user roles (staff admin manages; moderators read) ----------
