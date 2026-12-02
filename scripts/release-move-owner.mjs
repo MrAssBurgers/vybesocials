@@ -1,4 +1,4 @@
-import { readFile, writeFile, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, writeFile, rm, symlink } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -45,8 +45,26 @@ console.log('Owner restriction verified on the active Firestore ruleset.');
 const config=JSON.parse(await readFile('firebase.json','utf8'));
 if (!config.functions?.some(f=>f.source==='functions')) throw Error('Unexpected Functions layout');
 const localConfig=resolve('.firebase-move-release-'+process.pid+'.json');
-const pkg={functions:config.functions.filter(f=>f.source==='functions').map(f=>({...f,runtime:'nodejs22'}))};
-await writeFile(localConfig,JSON.stringify(pkg),{flag:'wx'});
+const source = await mkdtemp('functions/move-release-');
 try {
+  const manifest = JSON.parse(await readFile('functions/package.json', 'utf8'));
+  manifest.main = 'lib/moveRelease.js';
+  delete manifest.scripts; // The workflow already compiled the runtime JavaScript.
+  manifest.engines.node = '22';
+  const lock = JSON.parse(await readFile('functions/package-lock.json', 'utf8'));
+  lock.packages[''].engines = manifest.engines;
+  await cp('functions/lib', source + '/lib', { recursive: true });
+  // The CLI uses the installed SDK for discovery. Its upload excludes node_modules.
+  await symlink(resolve('functions/node_modules'), source + '/node_modules', 'junction');
+  await writeFile(source + '/package-lock.json', JSON.stringify(lock));
+  await writeFile(source + '/package.json', JSON.stringify(manifest));
+  const releaseConfig = {
+    functions: config.functions.filter(f => f.source === 'functions')
+      .map(f => ({ ...f, source, runtime: 'nodejs22' })),
+  };
+  await writeFile(localConfig, JSON.stringify(releaseConfig), { flag: 'wx' });
   execFileSync('npx',['--yes','firebase-tools@15.28.2','deploy','--non-interactive','--config',localConfig,'--project',project,'--only','functions:moveFitness,functions:moveWorkoutReward,functions:gymBroSession,functions:gymBroCoach'],{stdio:'inherit'});
-} finally {await rm(localConfig,{force:true});}
+} finally {
+  await rm(localConfig, { force: true });
+  await rm(source, { recursive: true, force: true });
+}

@@ -1,5 +1,5 @@
 /**
- * VYBE Cloud Functions — Phase 5 entry point.
+ * VYBE Cloud Functions - Phase 5 entry point.
  *
  * Real implementations live in domain modules (ai, auth, push, realtime,
  * social). Functions still pending a full port are exported from ./stubs.js
@@ -8,22 +8,13 @@
  *
  * Function NAMES match the previous Supabase edge function names so client
  * call sites (`functions.invoke('ai-chat', ...)` etc.) only need their
- * transport swapped to `httpsCallable(functions, 'aiChat')` in Phase 6 —
+ * transport swapped to `httpsCallable(functions, 'aiChat')` in Phase 6 -
  * names are exported in camelCase to match Firebase conventions, plus the
  * `setAdminClaim` administration helper.
  */
-import { setGlobalOptions } from 'firebase-functions/v2';
+import './_shared/runtimeOptions.js';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { db, auth, requireAdmin } from './_shared/admin.js';
-
-// Gen2 defaults to 1 CPU each; mass deploys blow Cloud Run regional CPU quota.
-// Fractional CPU requires concurrency: 1. Do NOT set global memory — functions
-// with >512MiB need >=0.5 CPU and must set that themselves.
-setGlobalOptions({
-  region: 'us-central1',
-  cpu: 0.083,
-  concurrency: 1,
-});
 
 export * from './vybeCheck.js';
 export * from './ai.js';
@@ -60,10 +51,7 @@ export * from './gameIntegration.js';
 export * from './gamePartnerAuth.js';
 export { gamePartnerApi } from './gamePartnerApi.js';
 export * from './challenges.js';
-export { moveWorkoutReward } from './moveRewards.js';
-export { moveFitness } from './moveScores.js';
-export { gymBroSession } from './gymBro.js';
-export { gymBroCoach } from './gymBroCoach.js';
+export * from './moveRelease.js';
 export * from './challengeProgress.js';
 export * from './relationshipEngine.js';
 export * from './vybeScore.js';
@@ -89,7 +77,7 @@ export { manageFollow } from './follow.js';
 
 /**
  * Promote a user to admin via custom claim. Bootstrap the first admin
- * manually in Firebase Console → Authentication → User → Custom Claims:
+ * manually in Firebase Console  Authentication  User  Custom Claims:
  * `{ "admin": true }`. After that, this callable can manage further admins.
  */
 export const setAdminClaim = onCall(async (request) => {
