@@ -20,9 +20,17 @@ jobs:
       - run: npm ci && npm ci --prefix functions
       - run: npm run build --prefix functions
       - run: npm run test -- --maxWorkers=3 src/lib/moveOwnerPreview.test.ts src/pages/Workout.test.tsx src/pages/Onboarding.test.tsx
+      - name: Check backend deploy credential
+        env:
+          HAS_BACKEND_ACCESS: ${{ secrets.FIREBASE_BACKEND_DEPLOY_CREDENTIALS != '' }}
+        run: |
+          if [ "$HAS_BACKEND_ACCESS" != "true" ]; then
+            echo "::error::Configure FIREBASE_BACKEND_DEPLOY_CREDENTIALS with the project's existing authorized backend deploy account, then rerun this job."
+            exit 1
+          fi
       - name: Authenticate to the existing Firebase project
         uses: google-github-actions/auth@v2
         with:
-          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_VYBE_DAAAB }}
+          credentials_json: ${{ secrets.FIREBASE_BACKEND_DEPLOY_CREDENTIALS }}
       - name: Activate the owner rule and deploy MOVE callables
         run: node scripts/release-move-owner.mjs

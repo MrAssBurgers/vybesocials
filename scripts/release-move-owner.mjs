@@ -15,7 +15,14 @@ const [gate] = checked.match(pattern) ?? [];
 if (!gate?.includes("request.auth.uid == '703760a8-1245-4fc1-b242-32619ecc0ef3'")) throw Error('Missing reviewed owner rule');
 const auth = new GoogleAuth({scopes:['https://www.googleapis.com/auth/cloud-platform']});
 const client = await auth.getClient();
-const get = async name => (await client.request({url:api + name})).data;
+async function rulesRequest(options) {
+  try { return await client.request(options); }
+  catch (err) {
+    const status=err?.response?.status ?? 'unavailable';
+    throw Error('Firebase Rules API returned '+status+' for '+(options.method??'GET')+' '+new URL(options.url).pathname+'.');
+  }
+}
+const get = async name => (await rulesRequest({url:api + name})).data;
 const baseline = await get(release);
 const ruleset = await get(baseline.rulesetName);
 const files = ruleset.source.files;
@@ -28,9 +35,9 @@ if (matches.length !== 1 || ![prior, normalize(gate)].includes(normalize(matches
 if (normalize(matches[0]) === prior) {
   const replacement = firestore.content.includes('\r\n') ? normalize(gate).replaceAll('\n','\r\n') : normalize(gate);
   const source = {files:files.map(file=>({name:file.name,content:file===firestore?file.content.replace(pattern,()=>replacement):file.content}))};
-  const {data:created} = await client.request({url:api+'projects/'+project+'/rulesets',method:'POST',data:{source}});
+  const {data:created} = await rulesRequest({url:api+'projects/'+project+'/rulesets',method:'POST',data:{source}});
   if ((await get(release)).rulesetName !== baseline.rulesetName) throw Error('Rules changed during release. Holding publication.');
-  await client.request({url:api+release,method:'PATCH',data:{release:{name:release,rulesetName:created.name},updateMask:'rulesetName'}});
+  await rulesRequest({url:api+release,method:'PATCH',data:{release:{name:release,rulesetName:created.name},updateMask:'rulesetName'}});
   if ((await get(release)).rulesetName !== created.name) throw Error('Owner rules did not activate.');
 }
 console.log('Owner restriction verified on the active Firestore ruleset.');

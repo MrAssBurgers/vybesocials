@@ -2,6 +2,8 @@
 
 The owner-only preview uses the canonical Firebase Auth UID from the founder migration. Home, Explore tools, profile, onboarding and the workout route enforce the same audience. Other accounts return to Home on a workout deep link. Partner invites, external workout cards and public rankings are disabled during the preview. The four server callables enforce the rollout independently of the UI. The journal and preferences rule checks both founder UID and ownership of the target profile.
 
+The full release verification passed 5,601 tests with six skipped, frontend typecheck, lint, both builds and boot checks. The first release run authenticated to Firebase but received HTTP 403 reading the active Firestore release. It made no production change. Backend publication now uses the separate FIREBASE_BACKEND_DEPLOY_CREDENTIALS repository secret; the existing Hosting identity keeps its current access.
+
 Release the guarded Firebase backend on the dedicated release branch first. Its workflow preserves the active Firestore rules outside the one reviewed profile-subcollection change and targets only the MOVE callables. The lobby returns no shared rooms during the preview and uses no new index. Once that workflow succeeds, fast-forward production and verify the live Hosting version.
 
 ## December 2, 2026 - VYBE MOVE and GymBro
