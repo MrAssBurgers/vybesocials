@@ -13,7 +13,7 @@ export function RhythmRing({entries}:{entries:MoveSession[]}) {
   const {count,goal}=weeklyRhythm(entries);
   const id=useId();
   return <section className="mv-rhythm mv-panel"><div className="mv-orbit">
-    <svg viewBox="0 0 120 120" aria-hidden><defs><linearGradient id={id} x2="1" y2="1"><stop stopColor="#63d7bb"/><stop offset="1" stopColor="#cfed72"/></linearGradient></defs>
+    <svg viewBox="0 0 120 120" aria-hidden><defs><linearGradient id={id} x2="1" y2="1"><stop style={{stopColor:'hsl(var(--primary))'}}/><stop offset="1" style={{stopColor:'hsl(var(--accent))'}}/></linearGradient></defs>
     <circle cx="60" cy="60" r="50" fill="none" stroke="currentColor" opacity=".12" strokeWidth="8"/>
     <circle className="mv-orbit-fill" cx="60" cy="60" r="50" pathLength="100" strokeDasharray="100" strokeDashoffset={100*(1-Math.min(1,count/goal))} strokeLinecap="round" stroke={'url(#'+id+')'} fill="none" strokeWidth="8" transform="rotate(-90 60 60)"/></svg>
     <b aria-hidden>{count}<small> / {goal}</small></b></div>

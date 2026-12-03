@@ -76,7 +76,7 @@ export function MoveSessionView({ session, change, busy }: Props) {
           <span className="mv-kicker">Exercise {session.exerciseIndex + 1} of {session.plan.length}</span>
           <h2>{exercise.name}</h2>
           <div className="mv-target">
-            <span className="mv-pill mv-pill--lime"><Target aria-hidden/>{planned.target} {exercise.measure}{exercise.perSide ? ' per side' : ''}</span>
+            <span className="mv-pill mv-pill--brand"><Target aria-hidden/>{planned.target} {exercise.measure}{exercise.perSide ? ' per side' : ''}</span>
             <span className="mv-pill">Set {setCount + 1} of {planned.sets}</span>
             <span className="mv-dots" aria-hidden="true">{Array.from({length:planned.sets},(_,i)=><i key={i} data-done={i < setCount || undefined} data-live={i === setCount || undefined}/>)}</span>
           </div>

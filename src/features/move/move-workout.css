@@ -1,5 +1,5 @@
 .mv-page {
-  --mv-accent: #c8ed70;
+  --mv-accent: hsl(var(--primary));
   min-height: 100%;
   padding: 1.25rem clamp(1rem, 5vw, 4.5rem) calc(6.5rem + env(safe-area-inset-bottom));
   color: hsl(var(--foreground));
@@ -16,14 +16,14 @@
 .mv-dashboard { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); align-items: start; }
 .mv-hero, .mv-panel { border-radius: 1.5rem; padding: clamp(1.1rem, 4vw, 2rem); min-width: 0; }
 .mv-panel { background: hsl(var(--card)); border: 1px solid hsl(var(--border)); }
-.mv-hero { position: relative; isolation: isolate; overflow: hidden; background: #192320; color: #f3f6ee; }
+.mv-hero { position: relative; isolation: isolate; overflow: hidden; background: hsl(var(--card)); color: hsl(var(--foreground)); }
 .mv-hero .mv-kicker { color: var(--mv-accent); }
 .mv-hero h2 { max-width: 8.5em; font-size: clamp(2rem, 6vw, 3.25rem); font-weight: 760; letter-spacing: -.055em; line-height: 1.05; margin: 1.6rem 0 .6rem; }
-.mv-hero p { max-width: 25rem; color: #d4ded3; }
-.mv-hero button { background: var(--mv-accent); color: #18221a; min-height: 48px; margin-top: 1.5rem; font-weight: 700; }
-.mv-hero button:hover { background: #def8a5; }
+.mv-hero p { max-width: 25rem; color: hsl(var(--muted-foreground)); }
+.mv-hero button { background: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--accent))); color: hsl(var(--primary-foreground)); min-height: 48px; margin-top: 1.5rem; font-weight: 700; }
+.mv-hero button:hover { filter: brightness(1.08); }
 .mv-lanes { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-.mv-lanes i { position: absolute; right: -6rem; top: -40%; width: 15rem; height: 220%; border: 2px solid #84ab7450; border-radius: 50%; transform: rotate(26deg); }
+.mv-lanes i { position: absolute; right: -6rem; top: -40%; width: 15rem; height: 220%; border: 2px solid hsl(var(--foreground) / .08); border-radius: 50%; transform: rotate(26deg); }
 .mv-lanes i:nth-child(2) { right: -7.1rem; }
 .mv-lanes i:nth-child(3) { right: -8.2rem; }
 .mv-lanes i:nth-child(4) { right: -9.3rem; }
@@ -56,7 +56,7 @@
 .mv-log li { display: flex; gap: .5rem; justify-content: space-between; flex-wrap: wrap; padding: .65rem 0; }
 .mv-technique { border-left: 3px solid hsl(var(--primary)); padding: .4rem 0 .4rem .9rem; }
 .mv-technique ul { list-style: disc; padding-left: 1rem; margin-top: .4rem; }
-.mv-demo { display: grid; justify-items: center; gap: .3rem; padding: .7rem; background: #1b2724; color: #eff4e4; border-radius: 1rem; }
+.mv-demo { display: grid; justify-items: center; gap: .3rem; padding: .7rem; background: hsl(var(--muted) / .55); color: hsl(var(--foreground)); border-radius: 1rem; }
 .mv-demo button { display: inline-flex; align-items: center; min-height: 44px; gap: .4rem; padding-inline: .8rem; font-size: .85rem; }
 .mv-demo button svg { width: 1rem; }
 .mv-frames { width: 100%; display: flex; align-items: center; justify-content: center; gap: .3rem; }

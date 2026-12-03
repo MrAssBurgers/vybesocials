@@ -79,8 +79,8 @@ export function MoveRestTimer({ timer, onChange, onNextSet, label = 'Rest', acti
         <svg viewBox="0 0 120 120" fill="none" aria-hidden="true" focusable="false">
           <defs>
             <linearGradient id="move-rest-grad" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor="var(--mv-lime, #c6f432)" />
-              <stop offset="1" stopColor="var(--mv-cyan, #22e3f0)" />
+              <stop offset="0" style={{stopColor:'hsl(var(--primary))'}} />
+              <stop offset="1" style={{stopColor:'hsl(var(--accent))'}} />
             </linearGradient>
           </defs>
           <circle className="move-rest__track" cx="60" cy="60" r="52" />

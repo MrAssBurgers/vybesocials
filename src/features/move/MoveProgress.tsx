@@ -18,7 +18,7 @@ export function MoveProfileBadge({target}:{target:string}) {
     return ()=>{active=false;};
   },[key,user?.id,profile?.id,profile?.user_id,target]);
   if(!canUseMove(user?.id) || result?.key !== key || !result.summary.visible || result.summary.points == null) return null;
-  return <Link className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full bg-lime-400/15 px-2 text-xs font-semibold" to={'/workout?score='+encodeURIComponent(target)} aria-label={'Move Score '+result.summary.points}><Activity size={14}/>MOVE {result.summary.points}</Link>;
+  return <Link className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full bg-gradient-to-r from-primary/20 to-accent/20 px-2 text-xs font-semibold text-foreground ring-1 ring-primary/30" to={'/workout?score='+encodeURIComponent(target)} aria-label={'Move Score '+result.summary.points}><Activity size={14}/>MOVE {result.summary.points}</Link>;
 }
 
 type BoardRow = { id:string;name:string;avatar:string|null;points:number;level:number;rank:number };
