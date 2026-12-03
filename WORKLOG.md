@@ -1,3 +1,36 @@
+## December 3, 2026 - AI plan builder, fitness dashboard refresh, faster feed reads (local, not published)
+
+Functions deploy fix (commit 01e802de): the six community and contact callables now set `cpu: 1` with their concurrency. A `firebase-tools@15.28.2 deploy --dry-run --force` of the full codebase completed. Without `--force` the CLI stops to confirm that `onReportCreated` (`retry: true`) will start retrying, so a full deploy needs `--force` or that confirmation.
+
+Fitness scrolling: `/workout` renders outside AppLayout while the body is locked, so `.mv-page` now carries `page-scroll-fix`. This was checked in a 375x812 preview.
+
+Dashboard refresh (`Workout.tsx`, `MoveWeek.tsx`, `move-redesign.css`):
+- safe-area top padding and a compact gradient title;
+- sticky tabs with icons;
+- hero chips showing moves and minutes (or sets done);
+- quick-stat tiles for workouts done, sets this week and cardio minutes;
+- card-style history showing 4 rows with a "Show all" button;
+- a day-pill week strip with a dot legend on phones;
+- a sync status pill.
+
+Checked in dark and light at 375 px.
+
+AI plan (My plan tab):
+- `MoveAIPlan.tsx` asks for goals (up to 4 of 10, including lose weight, abs and jawline), where you train, days, minutes and experience.
+- `movePlanEngine.ts` builds the week from cited sources: WHO 2020, ACSM 2009, Schoenfeld 2016/2017, Vispute 2011, Donnelly 2009, Wewege 2017, Morton 2018, Faigenbaum 2009, and Watson 2015 / Paruthi 2016. All sources are DOI-linked.
+- Full-body days are never back to back. Strength days start the real A/B workout with equipment matched to the chosen place.
+- Youth or unknown-age users get no weight-loss framing and no protein advice. No user gets a calorie target.
+- `gymBroCoach` has a new `plan` action. Gemini receives only validated choices, writes a 2-3 sentence explanation plus tips, and cannot change the numbers.
+- If the AI call fails, the plan still shows.
+
+Loading speed:
+- `readSocialFeed`, `readSocialPostList` and `readSocialPostPreviews` now get cpu 1, 512MiB, concurrency 40 and maxInstances 20. They had been on the global 1/12 vCPU with one request per instance.
+- DM membership no longer treats the rules-denied auth-UID key as a failure when the profile-ID key answered. That stops the "membership query denied" crash reports and the slow chat-discovery fallback for users with no DMs.
+
+Checks: lint, app and functions typecheck, and the build (bundle budget OK) all pass. Tests: 5,624 passed. The first full run had one flaky dynamic-import timeout that passed on rerun. Not deployed: the `gymBroCoach`, socialFeed and six-callable changes need a Functions deploy at publish. Until then, production My plan shows the plan with "AI coach is busy".
+
+Next three tasks: publish (Hosting plus `gymBroCoach`, the read functions and the six callables, with `--force` for `onReportCreated`); try the AI plan on a phone with real Gemini output; consider `minInstances: 1` on `readSocialFeed` (small monthly cost) to remove cold starts.
+
 ## December 3, 2026 - Published: MOVE redesign, launch/sign-in fixes, link previews
 
 Production main fast-forwarded fdd2f09d..3b048560 (no force). Commits: 46def0f1 (MOVE redesign), bcd38ea5 (MOVE theme matching and animations), 084ebddd (trusted device id survives session restore, icon chunk, faster preloader), 69ed738c (link previews), 00152b17 (WORKLOG) and 3b048560 (Functions runtime to Node 22).

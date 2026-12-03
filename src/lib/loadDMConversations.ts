@@ -185,8 +185,11 @@ async function fetchMembershipRows(profileId: string, authUid?: string | null) {
     if (result.error && !firstError) firstError = result.error;
     for (const row of result.rows) merged.push(row);
   }
-  // Only surface error when every key failed and we got no rows.
-  const error = merged.length === 0 ? firstError : null;
+  // Only surface an error when every key failed. Rules deny the legacy auth-UID
+  // key whenever it differs from the profile id, so one denied key next to a
+  // successful empty answer just means "no conversations" — not a failure that
+  // should trigger the slow chat-discovery fallback and a crash report.
+  const error = results.every((result) => result.error) ? firstError : null;
   return { rows: merged, error };
 }
 

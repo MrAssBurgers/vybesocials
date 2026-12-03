@@ -29,7 +29,8 @@ export function MoveWeek({entries, today = new Date()}: {entries: MoveSession[];
     <div className="mv-line"><h2>This week</h2><span>{sum} {sum === 1 ? 'set' : 'sets'} logged</span></div>
     <ol aria-label="Strength schedule and logged sets">{week.map(d => <li key={d.key} aria-current={d.today ? 'date' : undefined}>
       <span>{d.day}</span><div className="mv-track" aria-hidden="true"><i style={{'--mv-share':(d.sets / max * 100) + '%'} as CSSProperties} /></div>
-      <strong>{d.sets}</strong><span className="mv-day-type">{d.sets ? 'Trained' : d.strength ? 'Strength' : 'Recovery'}</span>
+      <strong>{d.sets}</strong><span className="mv-day-type" data-type={d.sets ? 'trained' : d.strength ? 'strength' : 'recovery'}>{d.sets ? 'Trained' : d.strength ? 'Strength' : 'Recovery'}</span>
     </li>)}</ol>
+    <p className="mv-week__key" aria-hidden="true">{(['strength','recovery','trained'] as const).map(type => <span key={type}><i className="mv-day-type" data-type={type}/>{type[0].toUpperCase() + type.slice(1)}</span>)}</p>
   </section>;
 }
