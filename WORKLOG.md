@@ -1,3 +1,11 @@
+## December 2, 2026 - Owner-only Fitness published
+
+Home and onboarding now show the Fitness option for the founder account. Firebase backend run 46993357145 verified the active owner-only Firestore rule and deployed all four Fitness callables. Firebase Hosting run 47005659899 passed 5,601 tests with six skipped and published fdd2f09. This release also clears the switch animation timer on component unmount and on repeated toggles.
+
+Live verification run 47006712042 matched the production commit and the SHA-256 of the JavaScript served by vybehub.app. All four live callables returned 401 UNAUTHENTICATED for signed-out requests. Mobile-width Chromium redirected a signed-out visit to /workout to /auth. The owner and non-owner paths were covered by automated tests. The post-release Design Critic found no blocker. A signed-in physical-device walkthrough remains outstanding. Separate creator rules QA stopped at a saved-theme fixture; that fixture and its ownership rules are unchanged from the prior release. Temporary deployment grants have reached their configured expiry.
+
+The next checks are a workout on the owner's device, the owner's onboarding path on-device, and repair of the separate saved-theme test fixture.
+
 ## December 2, 2026 - Owner-only release candidate
 
 The owner-only preview uses the canonical Firebase Auth UID from the founder migration. Home, Explore tools, profile, onboarding and the workout route enforce the same audience. Other accounts return to Home on a workout deep link. Partner invites, external workout cards and public rankings are disabled during the preview. The four server callables enforce the rollout independently of the UI. The journal and preferences rule checks both founder UID and ownership of the target profile.
