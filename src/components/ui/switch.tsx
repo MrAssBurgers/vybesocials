@@ -8,11 +8,16 @@ const Switch = React.forwardRef<
 >(({ className, checked, onCheckedChange, ...props }, ref) => {
   const [bounce, setBounce] = React.useState(false);
 
+  const bounceTimer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  React.useEffect(() => () => clearTimeout(bounceTimer.current), []);
+
   const handleChange = React.useCallback(
     (val: boolean) => {
       setBounce(true);
+      clearTimeout(bounceTimer.current);
+      bounceTimer.current = setTimeout(() => setBounce(false), 300);
       onCheckedChange?.(val);
-      setTimeout(() => setBounce(false), 300);
     },
     [onCheckedChange]
   );
