@@ -1,9 +1,13 @@
-## December 3, 2026 - Clip Follow badge, true like counts, faster comments (local, not published)
+## December 3, 2026 - Published: clip Follow badge, true like counts, faster comments
 
 Publish of b1f54ba8 (recorded here)
 - Deployed `functions:translateCaptions` (new; the CLI needed `NODE_OPTIONS="--dns-result-order=ipv4first --network-family-autoselection-attempt-timeout=2000"` on this machine, or it times out on IPv6). It refuses signed-out calls (checked live).
 - Fast-forwarded main 2d110314..b1f54ba8. "Deploy to Firebase Hosting on merge" succeeded and `vybehub.app/version.json` reports `b1f54ba`. The live landing page loads the new bundle with no console errors. Signed-in flows were not checked (no owner session). Creator Platform Rules QA still fails (pre-existing).
 - The Design Critic named in AGENTS.md isn't an agent or session reachable from here, so it wasn't consulted.
+
+Publish of a45307c7
+- Deployed `syncPostLikeCount` (new), `readPostComments`, `readPostCommentCounts`, `readCommentContext`, `managePostComment`, `readSocialFeed`, `getRankedFeed`, `getRecommendations`. Including `gamePartnerApi` in the list *created* it (it had never been deployed). It was deleted straight away to restore production. Don't include it in future deploy lists unless the partner API is meant to launch.
+- The first Hosting run failed in "Verify release" on a flaky `mapSquadService` test. Its fixture read `Date.now()` twice, so `validUntil` could land 1 ms past the 15 s window. Fixed in `src/test/mapSquadFixture.ts` (test only) and pushed again to re-run Hosting. Live hosting stayed on b1f54ba until then.
 
 Changes
 - Clips: the Follow "+" was a 44 px circle as big as the avatar. It's now a 22 px TikTok-style badge on the avatar's bottom edge with an invisible 44 px tap area, and it hides once you follow (`FollowButton badge`).
