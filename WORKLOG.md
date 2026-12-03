@@ -1,3 +1,27 @@
+## December 3, 2026 - Social link previews
+
+Local, uncommitted, on feature/move-redesign. Not deployed.
+
+Main card: `index.html` pointed `og:image` and `twitter:image` at a WebP on the old builder's storage (spaces and commas in the name) while declaring 1200x630, and repeated four of its tags at the end of `<head>` with different wording. It now uses a self-hosted 1200x630 JPEG, `public/og-card.jpg`, cropped from `og-image.jpg`. Title and description match the live homepage ("The social app that becomes you"), and it adds image type, secure URL and locale. The card art still reads "The Next Generation Social Platform".
+
+Profile and post links: scrapers do not run JavaScript, so `/u/{name}` and `/p/{id}` always showed the generic card. The new `shareCard` function (`functions/src/shareCard.ts`) returns the normal app page with that link's preview tags filled in. Hosting rewrites `/u/**` and `/p/**` to it. It reads the live `/index.html` (cached for five minutes) and sends `s-maxage=300`, so the CDN serves repeat hits. Only public, non-deleted profiles show their bio and avatar. Posts use `readPublicSocialPost`, so they get the feed's exact public audience rules. Post media becomes the picture only when it is an image or thumbnail rated safe or 13+. Everything else falls back to the generic card. The older `sharePreview` function is unchanged and still unrouted, and it referenced a missing `og-default.png`.
+
+Release order matters. The Hosting workflow deploys Hosting only, so `firebase deploy --only functions:shareCard` must succeed before the Hosting release that carries the new rewrites. Otherwise the deploy fails or shared links break. After release, check a public profile and a post link in each platform's own preview debugger.
+
+Checks: five tests in `src/lib/shareCard.backend.test.ts` (run against the real `index.html`), the functions type-check and build, the app build, lint and the full suite (5,617 passed, six skipped). The stale tracked `functions/lib` output was left untouched.
+
+## December 3, 2026 - Faster launch and fewer surprise sign-outs
+
+Local, uncommitted, on feature/move-redesign alongside the MOVE redesign work. No backend, rules or native changes.
+
+Sign-outs: the server trusts a device by `vybe.push.device_id`, which lived only in localStorage. When a phone WebView lost localStorage but the native vault (or the local backup) restored the Firebase session, the app re-registered as a new device on `session_resume`. With login approvals or email 2FA enabled, the server answered `sign-in-confirmation-pending` and the client signed the person out. `authSessionMirror.ts` now carries the device id inside the session backup and the native vault copy, and restores it whenever a saved session is restored. The Firebase SDK copy stays unchanged. If storage throws, `getOrCreateDeviceId` now keeps one id for the app run instead of a new one per call. Four tests in `authSessionMirror.deviceId.test.ts` cover this. Existing vault copies pick up the id on their next token write.
+
+Launch: lucide icons were about 144 separate sub-2 KB chunks requested at boot. They are now one `vendor-icons` chunk (22 KB gzip), which takes the build from 572 to 428 JS files. The entry is 258 KB gzip (previously 265). The preloader no longer holds the splash on a fresh profile fetch when a cached profile for the same uid exists (it refreshes in the background), and DM prefetch is background on every platform.
+
+Checks: types, lint, `npm run build` (boot, entry and budget checks) and the full suite (5,612 passed, six skipped). A production probe in Chrome before the change showed the splash waiting about 1.1 s on auth and about 230 script requests in the first second. The local preview server could not start in the agent session, so the changed launch was not re-measured in a browser. Real-device sign-out behaviour and login latency remain unverified.
+
+Next three tasks: confirm on a phone with login approvals on that a reopened app stays signed in; measure cold launch on iOS and Android after release; consider trimming the 542 KB stylesheet and the email-2FA and profile checks that run in sequence during sign-in.
+
 ## December 2, 2026 - Owner-only release candidate
 
 The owner-only preview uses the canonical Firebase Auth UID from the founder migration. Home, Explore tools, profile, onboarding and the workout route enforce the same audience. Other accounts return to Home on a workout deep link. Partner invites, external workout cards and public rankings are disabled during the preview. The four server callables enforce the rollout independently of the UI. The journal and preferences rule checks both founder UID and ownership of the target profile.
