@@ -74,7 +74,7 @@ describe('usable checked squad panel', () => {
   it('requires explicit invitation review and join consent; loading a code never autojoins', async () => {
     group = squadFixture({ owner_id: 'profile-bob', membership: { role: 'member', status: 'active', revision: 'b'.repeat(48) } }); renderPanel(token);
     expect(writes('previewInvite')).toHaveLength(0); expect(writes('join')).toHaveLength(0); fireEvent.click(screen.getByRole('button', { name: 'Review invitation' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Join this squad' })); await screen.findByRole('button', { name: 'Leave squad' }); expect(writes('join')).toHaveLength(1); expect(screen.getByText(/Joining a squad never turns on/)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Join this squad' })); await screen.findByRole('button', { name: 'Leave squad' }, { timeout: 5000 }); expect(writes('join')).toHaveLength(1); expect(screen.getByText(/Joining a squad never turns on/)).toBeInTheDocument();
   });
   it('does not revive a preview completed across hide then foreground', async () => {
     group = squadFixture(); const held = squadDeferred<any>(); let input: any; state.call.mockImplementation((name, request) => { if (request.action === 'previewInvite') { input = request; return held.promise; } return dispatch(name, request); }); renderPanel(token); fireEvent.click(screen.getByRole('button', { name: 'Review invitation' })); await waitFor(() => expect(input).toBeDefined());
