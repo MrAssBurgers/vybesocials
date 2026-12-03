@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { haptics } from '@/lib/haptics';
 
-export function FollowButton({ targetId, className, compact = false, enabled = true }: { targetId: string; className?: string; compact?: boolean; enabled?: boolean }) {
+export function FollowButton({ targetId, className, compact = false, badge = false, enabled = true }: { targetId: string; className?: string; compact?: boolean; badge?: boolean; enabled?: boolean }) {
   const { ready, profile, guard, query, mutation } = useFollowAuthority(enabled ? targetId : undefined);
   const busy = useRef(false);
   const alive = useRef(true); const currentTarget = useRef(targetId); currentTarget.current = targetId;
@@ -33,6 +33,18 @@ export function FollowButton({ targetId, className, compact = false, enabled = t
       toast.error(error instanceof Error ? error.message : 'The change was not confirmed. Try again.'); void query.refetch();
     } finally { busy.current = false; }
   };
+  if (badge) {
+    // TikTok-style: a small "+" on the avatar with a full 44px invisible tap area; gone once followed.
+    if (state === 'following' || query.data?.blocked) return null;
+    return <button type="button" aria-label={label} title={label}
+      disabled={!enabled || mutation.isPending || query.isLoading || (!query.data && !query.isError)} onClick={change}
+      className={cn('flex h-11 w-11 items-center justify-center rounded-full bg-transparent p-0 disabled:opacity-100', className)}>
+      <span aria-hidden className={cn('flex h-[22px] w-[22px] items-center justify-center rounded-full text-white shadow-md ring-2 ring-background transition-transform active:scale-90',
+        state === 'pending' ? 'bg-muted-foreground' : 'bg-primary', (mutation.isPending || query.isLoading) && 'opacity-70')}>
+        {state === 'pending' ? <Clock3 className="h-3 w-3" strokeWidth={3} /> : <Plus className="h-3.5 w-3.5" strokeWidth={3} />}
+      </span>
+    </button>;
+  }
   return <Button type="button" variant={state === 'none' ? 'default' : 'secondary'} aria-label={label} title={label}
     disabled={!enabled || mutation.isPending || query.isLoading || (!query.data && !query.isError) || !!query.data?.blocked} onClick={change}
     className={cn('min-h-11 rounded-full transition-[color,background-color,transform] active:scale-95 motion-reduce:transform-none', compact ? 'h-11 w-11 p-0' : 'gap-2 px-5', className)}>

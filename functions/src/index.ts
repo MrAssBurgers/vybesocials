@@ -113,3 +113,4 @@ export { manageMapPin } from './mapPins.js';
 export { manageSpaces, processSpaceAudioEffect } from './spaces.js';
 export { findRouletteMatch } from './roulette.js';
 export * from './translateCaptions.js';
+export * from './postLikeCount.js';

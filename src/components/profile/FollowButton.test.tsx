@@ -10,6 +10,14 @@ import { FollowButton } from './FollowButton';
 beforeEach(() => { vi.clearAllMocks(); mock.state = 'none'; mock.blocked = false; mock.failed = false; mock.guard.mockImplementation(() => {}); });
 afterEach(cleanup);
 describe('acknowledged follow button', () => {
+  it('clip badge is a small plus that sends the request and disappears once followed', () => {
+    mock.save.mockReturnValue(new Promise(() => {}));
+    const view = render(<FollowButton targetId="bob" badge />);
+    fireEvent.click(screen.getByRole('button', { name: 'Request to follow' }));
+    expect(mock.save).toHaveBeenCalledWith({ action: 'request', targetId: 'bob', revision: 3 });
+    mock.state = 'following'; view.rerender(<FollowButton targetId="bob" badge />);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
   it('announces a request only after its server acknowledgement', async () => {
     let finish!: (value: unknown) => void; mock.save.mockReturnValue(new Promise(resolve => { finish = resolve; }));
     render(<FollowButton targetId="bob" />); fireEvent.click(screen.getByRole('button', { name: 'Request to follow' }));

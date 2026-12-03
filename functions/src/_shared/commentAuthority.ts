@@ -90,12 +90,12 @@ export async function readPostCommentsPage(db: Firestore, uid: string, raw: unkn
         || !(cursor.expires_at instanceof Timestamp) || cursor.expires_at.toMillis() <= now || typeof cursor.comment_id !== 'string' || !cursor.comment_id || cursor.comment_id.includes('/') || Buffer.byteLength(cursor.comment_id) > 1500 || !Object.hasOwn(cursor, 'created_at')) throw new HttpsError('failed-precondition', 'This discussion page expired. Refresh comments.');
       query = query.startAfter(cursor.created_at, cursor.comment_id);
     }
-    const result = await tx.get(query), candidates = result.docs.slice(0, PAGE), comments = [];
+    const result = await tx.get(query), candidates = result.docs.slice(0, PAGE);
     const proofs = candidates.length ? await tx.getAll(...candidates.map(doc => db.collection('_comment_authority').doc(doc.id))) : [];
-    for (let index = 0; index < candidates.length; index++) {
-      const candidate = candidates[index], projected = await projectComment(db, tx, viewer, candidate.id, candidate.data(), proofs[index].data());
-      if (projected) comments.push(projected);
-    }
+    // Each comment's checks are independent: run them together (same transaction,
+    // all awaited before anything is returned) instead of ~3 round trips per comment in a row.
+    const projected = await Promise.all(candidates.map((candidate, index) => projectComment(db, tx, viewer, candidate.id, candidate.data(), proofs[index].data())));
+    const comments = projected.filter((comment): comment is NonNullable<typeof comment> => comment !== null);
     const more = result.size > PAGE, last = candidates.at(-1);
     if (more && last) tx.create(db.collection('_comment_cursors').doc(next), { version: 1, owner_uid: uid, profile_id: viewer.profileId,
       post_id: row.postId, comment_id: last.id, created_at: last.data().created_at, expires_at: Timestamp.fromMillis(now + CURSOR_TTL) });
@@ -109,13 +109,14 @@ export async function readPostCommentCountsPage(db: Firestore, uid: string, raw:
   if (!Array.isArray(row.postIds) || !row.postIds.length || row.postIds.length > PAGE || row.postIds.some(id => !validAudienceId(id))
     || new Set(row.postIds).size !== row.postIds.length || (row.since !== undefined && (!isoDate(row.since) || isoDate(row.since) !== row.since))) throw new HttpsError('invalid-argument', 'Invalid comment counts request.');
   return db.runTransaction(async tx => {
-    const viewer = await viewerIdentity(db, tx, uid, row), counts = [];
-    for (const postId of row.postIds as string[]) {
-      if (!await admitSocialPost(db, tx, viewer, postId)) continue;
+    const viewer = await viewerIdentity(db, tx, uid, row);
+    const counted = await Promise.all((row.postIds as string[]).map(async postId => {
+      if (!await admitSocialPost(db, tx, viewer, postId)) return null;
       let query = db.collection('comments').where('post_id', '==', postId);
       if (row.since) query = query.where('created_at', '>=', row.since);
-      counts.push({ postId, count: (await tx.get(query.count())).data().count });
-    }
+      return { postId, count: (await tx.get(query.count())).data().count };
+    }));
+    const counts = counted.filter((entry): entry is { postId: string; count: number } => entry !== null);
     return { ok: true, ownerUid: uid, profileId: viewer.profileId, requestedPostIds: row.postIds, since: row.since ?? null, counts };
   });
 }

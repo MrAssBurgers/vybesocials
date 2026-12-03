@@ -31,7 +31,8 @@ export function useComments(postId: string, access?: { scope: string }) {
   const valid = !!postId && account.ready;
   const queryKey = ['comments', postId, user?.id, session.epoch, profile?.id, access?.scope, view.epoch];
   const query = useInfiniteQuery({
-    queryKey, gcTime: 0, staleTime: 0, retry: false, initialPageParam: undefined as string | undefined,
+    // Keep a reopened sheet's comments for the 30 s lease (expired pages are still hidden below).
+    queryKey, gcTime: 30_000, staleTime: 0, retry: false, initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) => readCommentsPage({ expectedOwnerUid: user!.id, expectedProfileId: profile!.id, postId,
       ...(pageParam ? { cursor: pageParam } : {}) }, account.guard, signal),
     getNextPageParam: (last, _pages, _last, params) => last.nextCursor && !params.includes(last.nextCursor) ? last.nextCursor : undefined,

@@ -50,7 +50,7 @@ export function usePostReaction(post: PostReactionSource) {
       setCurrentReaction(reactionType);
       setIsLiked(newIsLiked);
       setLikeCount((prev) => {
-        if (wasLiked && !newIsLiked) return prev - 1;
+        if (wasLiked && !newIsLiked) return Math.max(0, prev - 1);
         if (!wasLiked && newIsLiked) return prev + 1;
         return prev;
       });
@@ -113,7 +113,9 @@ export function usePostReaction(post: PostReactionSource) {
   return {
     isLiked,
     currentReaction,
-    likeCount,
+    // A liked post always counts the viewer's own like, and counts never go negative,
+    // even when a feed read carries an older total.
+    likeCount: Math.max(likeCount || 0, isLiked ? 1 : 0),
     setLikeCount,
     handleReaction,
   };

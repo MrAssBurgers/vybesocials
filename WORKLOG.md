@@ -1,4 +1,29 @@
-## December 3, 2026 - Message opens a chat, still Home feed, instant TikTok-style comments, caption auto-translate (local, not published)
+## December 3, 2026 - Clip Follow badge, true like counts, faster comments (local, not published)
+
+Publish of b1f54ba8 (recorded here)
+- Deployed `functions:translateCaptions` (new; the CLI needed `NODE_OPTIONS="--dns-result-order=ipv4first --network-family-autoselection-attempt-timeout=2000"` on this machine, or it times out on IPv6). It refuses signed-out calls (checked live).
+- Fast-forwarded main 2d110314..b1f54ba8. "Deploy to Firebase Hosting on merge" succeeded and `vybehub.app/version.json` reports `b1f54ba`. The live landing page loads the new bundle with no console errors. Signed-in flows were not checked (no owner session). Creator Platform Rules QA still fails (pre-existing).
+- The Design Critic named in AGENTS.md isn't an agent or session reachable from here, so it wasn't consulted.
+
+Changes
+- Clips: the Follow "+" was a 44 px circle as big as the avatar. It's now a 22 px TikTok-style badge on the avatar's bottom edge with an invisible 44 px tap area, and it hides once you follow (`FollowButton badge`).
+- Like counts: nothing on the server ever updated `posts.like_count`, so every feed read came back "liked, 0" and undoing showed -1. The new trigger `syncPostLikeCount` (on `likes/{id}` writes) recounts the post's likes with `count()` and saves it. That's idempotent and heals each post on its next like. The app also never shows a liked post below 1 or any count below 0. Comment likes were already counted live and were fine.
+- Comment speed: `readPostComments` built the page's comments one after another (owner, blocks, like count, my like: ~3 round trips each) on 1/12 vCPU. It now runs them in parallel within the same transaction. The comment callables (`readPostComments`, `readPostCommentCounts`, `readCommentContext`, `managePostComment`) get 1 vCPU, 512 MiB, concurrency 40 and max 20 instances, like the feed readers. Comment counts for profile grids are also parallel. A reopened comment sheet keeps its comments for the 30 s lease instead of reloading from blank.
+- Feed: the per-alias likes/bookmarks and ranking history reads run in parallel (the feed readers already had 1 vCPU).
+
+Checks
+- Lint, app and functions typechecks, build, full tests (587 files passed). New tests for the badge and like-count clamping.
+
+Not verified / to deploy
+- On publish, deploy `functions:syncPostLikeCount,functions:readPostComments,functions:readPostCommentCounts,functions:readCommentContext,functions:managePostComment,functions:readSocialFeed,functions:getRankedFeed,functions:getRecommendations` (plus any partner-feed function that uses `readSocialFeedPage`).
+- Cold starts still add delay on the first open after idle. `minInstances: 1` on `readSocialFeed` and `readPostComments` would remove that, but it costs money all month; that's the owner's call.
+
+Next
+1. Publish when asked and check comment open time, like counts and the Follow badge on a phone.
+2. Decide on minInstances for the feed and comment readers.
+3. Inbox reorder glitch: needs steps or a recording.
+
+## December 3, 2026 - Published b1f54ba8: Message opens a chat, still Home feed, instant TikTok-style comments, caption auto-translate
 
 Changes
 - Profile Message: `openDirectChatId` (`src/lib/openDirectChat.ts`) gives chat discovery 4 s. On failure or stall it opens the deterministic 1:1 id (`sorted profile ids joined by _`); the chat screen's `fetchConversationForViewer`/`ensureConversationReady` seeds and repairs it. It never falls back across an account change. Used by `ProfilePrimaryActions` and `useMessages` (1:1 path).

@@ -11,7 +11,7 @@ export const FollowPlusButton = memo(function FollowPlusButton({ authorId, class
     const observer = new IntersectionObserver(entries => setVisible(entries.some(entry => entry.isIntersecting)), { rootMargin: '100px' });
     observer.observe(root.current); return () => observer.disconnect();
   }, []);
-  return <div ref={root} className={cn('absolute -bottom-4 left-1/2 z-[5] -translate-x-1/2', className)}>
-    <FollowButton targetId={authorId} compact enabled={visible} className="shadow-md ring-2 ring-background" />
+  return <div ref={root} className={cn('absolute -bottom-[22px] left-1/2 z-[5] -translate-x-1/2', className)}>
+    <FollowButton targetId={authorId} badge enabled={visible} />
   </div>;
 });

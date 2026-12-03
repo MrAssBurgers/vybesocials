@@ -250,11 +250,9 @@ export async function readSocialFeedPage(db: Firestore, uid: string, raw: unknow
     }));
     let posts = projectedPosts.filter(post => post !== null);
     if (input.feed === 'personalized' && posts.length) {
-      const history: AudienceRow[] = [];
-      for (const alias of viewer.aliases) {
-        const rows = await tx.get(db.collection('likes').where('user_id', '==', alias).orderBy('created_at', 'desc').limit(100));
-        history.push(...rows.docs.map(doc => doc.data()));
-      }
+      const history: AudienceRow[] = (await Promise.all(viewer.aliases.map(alias =>
+        tx.get(db.collection('likes').where('user_id', '==', alias).orderBy('created_at', 'desc').limit(100)))))
+        .flatMap(rows => rows.docs.map(doc => doc.data()));
       const signals = await tx.get(db.collection('post_mood_signals').where('post_id', 'in', posts.map(post => post.id)).limit(141));
       if (signals.size > 140) throw new HttpsError('resource-exhausted', 'Feed ranking needs repair. Please contact support.');
       posts = rankSocialPosts(posts, history, signals.docs.map(doc => doc.data()));
@@ -264,11 +262,11 @@ export async function readSocialFeedPage(db: Firestore, uid: string, raw: unknow
     const reactions = new Map<string, string>(); const bookmarks = new Set<string>();
     if (posts.length && !external) {
       const ids = posts.map(post => post.id);
-      for (const alias of viewer.aliases) {
-        const [likes, saved] = await Promise.all([
-          tx.get(db.collection('likes').where('user_id', '==', alias).where('post_id', 'in', ids).limit(101)),
-          tx.get(db.collection('bookmarks').where('user_id', '==', alias).where('post_id', 'in', ids).limit(101)),
-        ]);
+      const perAlias = await Promise.all(viewer.aliases.map(alias => Promise.all([
+        tx.get(db.collection('likes').where('user_id', '==', alias).where('post_id', 'in', ids).limit(101)),
+        tx.get(db.collection('bookmarks').where('user_id', '==', alias).where('post_id', 'in', ids).limit(101)),
+      ])));
+      for (const [likes, saved] of perAlias) {
         if (likes.size > 100 || saved.size > 100) throw new HttpsError('resource-exhausted', 'Feed interactions need repair. Please contact support.');
         for (const like of likes.docs) {
           const row = like.data();
