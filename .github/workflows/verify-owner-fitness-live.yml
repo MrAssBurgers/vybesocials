@@ -39,12 +39,12 @@ jobs:
             assert.ok(response.ok,'version endpoint: '+response.status);
             const v=await response.json();
             if(v.commit===expected){
-              assert.match(v.entry,/^app-[\w-]+\.js$/);
-              const asset=await fetch(origin+'/assets/'+v.entry,{signal:AbortSignal.timeout(30000)});
+              assert.match(v.entry,/^\/assets\/app-[\w-]+\.js$/);
+              const asset=await fetch(origin+v.entry,{signal:AbortSignal.timeout(30000)});
               assert.ok(asset.ok,'asset status '+asset.status);
               const bytes=Buffer.from(await asset.arrayBuffer());
               const hash=createHash('sha256').update(bytes).digest('hex');
-              assert.ok(Object.values(v).includes(hash),'live asset hash differs from version manifest');
+              assert.equal(hash,v.entry_sha256,'live asset hash differs from version manifest');
               console.log('Verified live release',v.commit,v.entry,hash);
               process.exit(0);
             }
