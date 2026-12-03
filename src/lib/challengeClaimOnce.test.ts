@@ -26,4 +26,14 @@ describe('one challenge claim toast', () => {
     expect(state.toast).toHaveBeenCalledTimes(2);
     expect(state.toast).toHaveBeenLastCalledWith('+25 XP claimed', expect.objectContaining({ id: 'vybe-challenge-claim' }));
   });
+  it('sends a reward the server sent to review only once per session, but retries other failures', async () => {
+    state.rpc.mockResolvedValue({ data: null, error: { message: 'This reward needs reconciliation. Please contact support.' } });
+    expect(await claimChallengeRewardOnce('uid_review', 0, 'review')).toBeNull();
+    expect(await claimChallengeRewardOnce('uid_review', 0, 'review')).toBeNull();
+    expect(state.rpc).toHaveBeenCalledTimes(1);
+    state.rpc.mockResolvedValue({ data: null, error: { message: 'unavailable' } });
+    await claimChallengeRewardOnce('uid_flaky', 0, 'flaky');
+    await claimChallengeRewardOnce('uid_flaky', 0, 'flaky');
+    expect(state.rpc).toHaveBeenCalledTimes(3);
+  });
 });

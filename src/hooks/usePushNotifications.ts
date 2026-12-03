@@ -12,7 +12,8 @@ import { pushBlockedSettingsMessage } from '@/lib/pushSettingsCopy';
 // so the browser subscribes with the SAME key the server signs pushes with.
 // Cached in sessionStorage to avoid an extra round-trip on every subscribe.
 let cachedVapidPublicKey: string | null = null;
-async function fetchVapidPublicKey(): Promise<string> {
+/** Returns null when the server has no web-push key configured. */
+async function fetchVapidPublicKey(): Promise<string | null> {
   if (cachedVapidPublicKey) return cachedVapidPublicKey;
   try {
     const stored = sessionStorage.getItem('vapid_public_key');
@@ -23,9 +24,8 @@ async function fetchVapidPublicKey(): Promise<string> {
   } catch { /* sessionStorage unavailable */ }
 
   const { data, error } = await db.functions.invoke('get-vapid-key');
-  if (error || !data?.publicKey) {
-    throw new Error('Could not load push notification configuration. Please try again.');
-  }
+  if (error) throw new Error('Could not load push notification configuration. Please try again.');
+  if (!data?.publicKey) return null;
   cachedVapidPublicKey = data.publicKey;
   try { sessionStorage.setItem('vapid_public_key', data.publicKey); } catch { /* */ }
   return data.publicKey;
@@ -261,6 +261,15 @@ export function usePushNotifications() {
         return true;
       }
 
+      // Check the server can sign web pushes before asking for permission, so
+      // nobody grants notifications that could never arrive.
+      const vapidPublicKey = await fetchVapidPublicKey();
+      if (!vapidPublicKey) {
+        console.warn('[Push] Web push is not configured on the server; skipping browser subscription.');
+        toast.info('Notifications in this browser are not available yet. Get them in the VYBE app.');
+        return false;
+      }
+
       // Request notification permission
       const permissionResult = await Notification.requestPermission();
       setPermission(permissionResult);
@@ -280,9 +289,6 @@ export function usePushNotifications() {
       if (!registration) {
         throw new Error('Could not register service worker');
       }
-
-      // Get the server's current VAPID public key (matches the private key it signs with)
-      const vapidPublicKey = await fetchVapidPublicKey();
 
       // Reuse existing subscription if it was created with the SAME public key,
       // otherwise tear it down so we re-subscribe with the matching key.

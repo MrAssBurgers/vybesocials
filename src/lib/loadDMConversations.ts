@@ -246,7 +246,12 @@ async function loadDMConversationsOnce(
     if (authUid !== expectedUid) throw Object.assign(new Error('Your account changed.'), { code: 'account-changed' });
     const profile = await getProfileByAuthUid(authUid);
     guard();
-    const effectiveProfileId = profile?.user_id === authUid ? profile.id : authUid;
+    // No owned profile yet (onboarding, or a profile still provisioning): DM
+    // membership is keyed by profile, and rules deny every list until one
+    // exists. Querying by the auth UID only produced permission errors, crash
+    // reports and a wasted index-sync call on every page, so the inbox is empty.
+    if (profile?.user_id !== authUid) return { data: [], error: null, profileId };
+    const effectiveProfileId = profile.id;
     if (profile?.user_id === authUid) setCachedProfile({ ...profile, username: profile.username || '', display_name: profile.display_name || null, avatar_url: profile.avatar_url || null });
 
     if (authUid && effectiveProfileId) {

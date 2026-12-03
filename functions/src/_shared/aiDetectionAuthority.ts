@@ -32,7 +32,10 @@ function normalizeInput(raw: unknown): AiDetectionInput {
 /** Provider output is untrusted: a failed or malformed analysis is never a human-content verdict. */
 export function parseAiDetectionResult(raw: unknown): AiDetectionResult {
   let value: unknown;
-  try { value = typeof raw === 'string' && raw.length <= 5000 ? JSON.parse(raw) : null; } catch { value = null; }
+  // Models sometimes wrap JSON in a ```json fence or add a lead-in line; read only the object.
+  const text = typeof raw === 'string' && raw.length <= 5000 ? raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi, '') : '';
+  const object = text.startsWith('{') ? text : /\{[\s\S]*\}/.exec(text)?.[0] ?? '';
+  try { value = object ? JSON.parse(object) : null; } catch { value = null; }
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new HttpsError('data-loss', 'The analysis response was invalid. Retry later.');
   const row = value as AudienceRow;
   if (Object.keys(row).some(key => !['is_ai', 'confidence', 'reason'].includes(key)) || typeof row.is_ai !== 'boolean'

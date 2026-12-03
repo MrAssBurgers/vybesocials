@@ -48,10 +48,16 @@ export function claimChallengeRewardOnce(
   const job = (async () => {
     const { data, error } = await db.rpc('claim_challenge_reward', { p_reward_id: rewardId });
     if (error || (!data?.success && !data?.already_claimed)) {
-      jobs.delete(rewardId);
-      if (challengeId) byChallenge.delete(challengeId);
       const message = String(error?.message || '');
-      toast.error(/reconciliation|could not be verified/i.test(message)
+      const needsReview = /reconciliation|could not be verified/i.test(message);
+      // A reward the server sent to review will fail the same way until support
+      // fixes it, so keep the failed result for this session instead of
+      // re-sending the claim on every progress or realtime event.
+      if (!needsReview) {
+        jobs.delete(rewardId);
+        if (challengeId) byChallenge.delete(challengeId);
+      }
+      toast.error(needsReview
         ? 'That reward could not be verified yet. Finish the challenge and try again.'
         : 'Could not claim that reward', { id: `vybe-challenge-claim-error-${rewardId}` });
       return null;
