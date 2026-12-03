@@ -1,3 +1,15 @@
+## December 3, 2026 - Published: MOVE redesign, launch/sign-in fixes, link previews
+
+Production main fast-forwarded fdd2f09d..3b048560 (no force). Commits: 46def0f1 (MOVE redesign), bcd38ea5 (MOVE theme matching and animations), 084ebddd (trusted device id survives session restore, icon chunk, faster preloader), 69ed738c (link previews), 00152b17 (WORKLOG) and 3b048560 (Functions runtime to Node 22).
+
+Backend: Google decommissioned Node 20 on 2026-10-30, so no function could deploy. `functions/package.json` now declares Node 22. `firebase-tools@15.28.2` rejects the full codebase because six community/contact callables combine concurrency with less than one CPU. `shareCard` was therefore deployed alone, through a temporary entry that exports only it, following `scripts/release-move-owner.mjs`. It was created as a Node 22 2nd Gen function in us-central1. No other function, rule or index was changed. The tracked `functions/lib` output is stale and was left as committed.
+
+GitHub Actions: Hosting run 47166017325 succeeded, as did CI run 47166017342. Creator Platform Rules QA run 47166017277 failed at its emulator rules step. This release made no rules changes, and that workflow has failed since November 15 (see below).
+
+Live checks: vybehub.app serves the new title and card, and /og-card.jpg returns image/jpeg. /u/{name} and /p/{id} return the full app page with link-specific og:title and og:url. In Chrome the app booted on /u/... and, signed out, routed to /auth as before. The preloader was ready at 217 ms, compared with 1,152 ms on the old release in the same profile. Hosting's global no-store header also applies to these rewrites, so the function's s-maxage has no effect and every preview request runs the function. Not verified: a real public profile or post card in each platform's debugger, sign-out behaviour on a phone with login approvals, and native cold start. Design Critic review was not sent because no channel to it is available in this session.
+
+Next three tasks: check a public profile and a post link in the Facebook, X and LinkedIn preview tools; confirm on a phone with login approvals that reopening keeps you signed in; fix the six callables' CPU settings so the full Functions codebase deploys again.
+
 ## December 3, 2026 - Social link previews
 
 Local, uncommitted, on feature/move-redesign. Not deployed.
