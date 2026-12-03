@@ -35,6 +35,7 @@ export * from './pushTriggers.js';
 export * from './purgeExpired.js';
 export * from './realtime.js';
 export * from './social.js';
+export { shareCard } from './shareCard.js';
 export * from './dmSend.js';
 export * from './calls.js';
 export * from './spotify.js';

@@ -133,6 +133,14 @@
         "function": "googleOAuthCallback"
       },
       {
+        "source": "/u/**",
+        "function": { "functionId": "shareCard", "region": "us-central1" }
+      },
+      {
+        "source": "/p/**",
+        "function": { "functionId": "shareCard", "region": "us-central1" }
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }
