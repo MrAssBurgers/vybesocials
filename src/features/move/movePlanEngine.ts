@@ -20,7 +20,16 @@ export const planLocations = [
 ] as const;
 export type PlanLocation = typeof planLocations[number][0];
 export type PlanExperience = 'new' | 'some' | 'experienced';
-export type PlanInput = { goals: PlanGoal[]; location: PlanLocation; days: number; minutes: 15 | 30 | 45 | 60; experience: PlanExperience; youth: boolean };
+/** Gym equipment vocabulary (mirrors gymEquipmentIds in functions/src/gymBroCoach.ts). */
+export const gymEquipment = [
+  ['dumbbells', 'Dumbbells', '🏋️'], ['barbell', 'Barbells & plates', '🏋️‍♂️'], ['bench', 'Benches', '🪑'], ['squat-rack', 'Squat rack', '🏗️'],
+  ['smith-machine', 'Smith machine', '🧱'], ['cable-machine', 'Cable machine', '🪢'], ['leg-press', 'Leg press', '🦵'], ['lat-pulldown', 'Lat pulldown', '⬇️'],
+  ['pull-up-bar', 'Pull-up bar', '🧗'], ['kettlebells', 'Kettlebells', '🔔'], ['resistance-bands', 'Resistance bands', '➰'], ['treadmill', 'Treadmill', '🏃'],
+  ['bike', 'Exercise bike', '🚴'], ['rower', 'Rower', '🚣'], ['elliptical', 'Elliptical', '〰️'], ['stair-climber', 'Stair climber', '🪜'], ['pool', 'Pool', '🏊'], ['turf', 'Turf / open space', '🟩'],
+] as const;
+export type GymEquipmentId = typeof gymEquipment[number][0];
+export const isGymEquipment = (id: unknown): id is GymEquipmentId => gymEquipment.some(([key]) => key === id);
+export type PlanInput = { goals: PlanGoal[]; location: PlanLocation; days: number; minutes: 15 | 30 | 45 | 60; experience: PlanExperience; youth: boolean; equipment?: GymEquipmentId[]; gymName?: string };
 
 export type PlanSourceId = 'who2020' | 'acsm2009' | 'schoenfeld2016' | 'schoenfeld2017' | 'vispute2011' | 'donnelly2009' | 'wewege2017' | 'morton2018' | 'faigenbaum2009' | 'watson2015' | 'paruthi2016';
 export const planSources: Record<PlanSourceId, { label: string; citation: string; url: string }> = {
@@ -52,7 +61,9 @@ export function validPlanInput(value: unknown): value is PlanInput {
   const v = value as PlanInput;
   return !!v && Array.isArray(v.goals) && v.goals.length >= 1 && v.goals.length <= 4 && v.goals.every(g => planGoals.some(([id]) => id === g))
     && planLocations.some(([id]) => id === v.location) && Number.isInteger(v.days) && v.days >= 2 && v.days <= 6
-    && [15, 30, 45, 60].includes(v.minutes) && ['new', 'some', 'experienced'].includes(v.experience) && typeof v.youth === 'boolean';
+    && [15, 30, 45, 60].includes(v.minutes) && ['new', 'some', 'experienced'].includes(v.experience) && typeof v.youth === 'boolean'
+    && (v.equipment === undefined || (Array.isArray(v.equipment) && v.equipment.every(isGymEquipment)))
+    && (v.gymName === undefined || (typeof v.gymName === 'string' && v.gymName.length <= 120));
 }
 
 export function buildWeeklyPlan(input: PlanInput): WeeklyPlan {
@@ -69,7 +80,11 @@ export function buildWeeklyPlan(input: PlanInput): WeeklyPlan {
   // Full-body strength days never fall back to back (48 h between sessions, ACSM 2009).
   const strengthSlots = strengthPattern[strengthDays];
   const otherSlots = otherDayPreference.filter(d => !strengthSlots.includes(d)).slice(0, input.days - strengthDays).sort((a, b) => a - b);
-  const cardioLabel = input.location === 'gym' ? 'bike, rower, incline walk or elliptical' : input.location === 'outdoors' ? 'brisk walk, jog, hike or bike ride' : 'brisk walk, stairs, dance or a home circuit';
+  const gear = new Set<string>(input.equipment ?? []);
+  const machines = ([['treadmill', 'incline treadmill walk'], ['bike', 'bike'], ['rower', 'rower'], ['elliptical', 'elliptical'], ['stair-climber', 'stair climber'], ['pool', 'swim']] as const)
+    .filter(([id]) => gear.has(id)).map(([, label]) => label);
+  const cardioLabel = machines.length ? machines.slice(0, 4).join(', ')
+    : input.location === 'gym' ? 'bike, rower, incline walk or elliptical' : input.location === 'outdoors' ? 'brisk walk, jog, hike or bike ride' : 'brisk walk, stairs, dance or a home circuit';
   const week: PlanDay[] = weekdays.map((day, index) => {
     const s = strengthSlots.indexOf(index);
     if (s >= 0) {
@@ -112,5 +127,7 @@ export function buildWeeklyPlan(input: PlanInput): WeeklyPlan {
   const sources = [...new Set(insights.flatMap(i => i.sources))];
   const goalNames = input.goals.map(g => input.youth && g === 'lose-fat' ? 'get fit' : planGoals.find(([id]) => id === g)![1].toLowerCase());
   const headline = `${input.days}-day plan to ${goalNames.length > 1 ? goalNames.slice(0, -1).join(', ') + ' & ' + goalNames.at(-1) : goalNames[0]}`;
-  return { input, headline, equipment: equipmentFor[input.location], strengthDays, cardioMinutes, week, insights, sources };
+  // The guided workouts adapt to these four; the rest shape cardio and the coach's advice.
+  const appGear = input.equipment ? ['bench', 'dumbbells', 'leg-press', 'lat-pulldown'].filter(id => gear.has(id)) : equipmentFor[input.location];
+  return { input, headline, equipment: appGear, strengthDays, cardioMinutes, week, insights, sources };
 }

@@ -1,6 +1,8 @@
 import {MOVE_OWNER_PREVIEW} from './movePreview';
 import {useEffect,useState} from 'react';
+import {Bookmark,Dumbbell,Play,RotateCcw,Share2,Users} from 'lucide-react';
 import {Button} from '@/components/ui/button';
+import {ExerciseThumb} from './ExerciseMotion';
 import {getDocument,setDocument} from '@/lib/firebase/firestoreDb';
 import {exerciseCatalog,moveRoutines,type MoveSession} from './moveWorkout';
 import type {BuddyPlan} from './GymBro';
@@ -31,19 +33,24 @@ export function MovePlanShare({owner,plan,onStart,onBuddy,session}:{owner:MoveOw
     try{if(navigator.share)await navigator.share({title:'VYBE MOVE',text,url:url.href});else{await navigator.clipboard.writeText(text+'\n'+url.href);setNotice('Workout card copied. Paste it into a VYBE DM.');}}catch(e){if((e as Error).name!=='AbortError')setNotice('Could not share the card.');}
   }
   async function save(){try{await setDocument(location,'saved-plan',{...copy,version:1},false);setSaved(copy);setNotice('Personal plan saved.');}catch{setNotice('Could not save your plan.');}}
-  return <section className="mv-panel mv-flow"><h2>{session?'Your workout card':'Your training plan'}</h2>
-    {saved&&<Button variant="outline" onClick={()=>{setRoutine(saved.routine);setMinutes(saved.minutes);setKind(saved.days?'week':saved.swap?'swap':'template');setDays(saved.days??2);setSwap(saved.swap??'bodyweight-squat');}}>Load saved workout {saved.routine}</Button>}
-    <label>Plan type<select value={kind} onChange={e=>setKind(e.target.value)}><option value="template">Workout template</option><option value="week">Weekly training plan</option><option value="swap">Exercise substitution</option></select></label>
-    {kind==='week'&&<label>Strength days per week<select value={days} onChange={e=>setDays(+e.target.value as 1|2|3)}>{[1,2,3].map(n=><option key={n}>{n}</option>)}</select></label>}
-    {kind==='swap'&&<label>Suggested movement<select value={swap} onChange={e=>setSwap(e.target.value)}>{Object.entries(exerciseCatalog).map(([id,e])=><option key={id} value={id}>{e.name}</option>)}</select></label>}
-    <div className="mv-fields"><label>Plan<select value={routine} disabled={!!session} onChange={e=>setRoutine(e.target.value as 'A'|'B')}><option>A</option><option>B</option></select></label>
-    <label>Session length<select value={minutes} onChange={e=>setMinutes(+e.target.value)}>{[15,30,45,60].map(n=><option value={n} key={n}>{n} min</option>)}</select></label></div>
-    <ul className="mv-plan-list">{moveRoutines[routine].map(id=><li key={id}>{exerciseCatalog[id].name}</li>)}</ul>
-    <div className="mv-actions"><Button onClick={()=>onStart(copy)}>Adapt and start</Button><Button variant="outline" onClick={save}>Save personal copy</Button>{!MOVE_OWNER_PREVIEW&&<Button variant="outline" onClick={()=>onBuddy(copy)}>Invite a GymBro</Button>}</div>
+  const kinds:[string,string][]=[['template','Template'],['week','Weekly'],['swap','Swap a move']];
+  return <section className="mv-panel mv-flow mv-tplan"><div className="mv-tplan__head"><div><span className="mv-aiplan__badge mv-tplan__badge"><Dumbbell aria-hidden/>{session?'Share':'Workouts'}</span>
+    <h2>{session?'Your workout card':'Your training plan'}</h2></div>
+    {saved&&<Button size="sm" variant="outline" onClick={()=>{setRoutine(saved.routine);setMinutes(saved.minutes);setKind(saved.days?'week':saved.swap?'swap':'template');setDays(saved.days??2);setSwap(saved.swap??'bodyweight-squat');}}><RotateCcw aria-hidden/>Load saved</Button>}</div>
+    {!session&&<div className="mv-seg mv-tplan__ab" role="radiogroup" aria-label="Plan">{(['A','B'] as const).map(r=><label key={r}><input type="radio" name="mv-tplan-routine" checked={routine===r} onChange={()=>setRoutine(r)}/>Workout {r}</label>)}</div>}
+    <ul className="mv-tplan__moves" aria-label={'Workout '+routine+' movements'}>{moveRoutines[routine].map((id,i)=><li key={id} style={{animationDelay:i*40+'ms'}}><ExerciseThumb id={id}/><div><b>{exerciseCatalog[id].name}</b><small>{exerciseCatalog[id].movement} · {exerciseCatalog[id].measure==='seconds'?exerciseCatalog[id].target+' s':exerciseCatalog[id].target+' reps'}{exerciseCatalog[id].perSide?' each side':''}</small></div></li>)}</ul>
+    <div className="mv-sched">
+      <div><span className="mv-sched__label">Session length</span><div className="mv-seg" role="radiogroup" aria-label="Session length">{[15,30,45,60].map(n=><label key={n}><input type="radio" name="mv-tplan-min" checked={minutes===n} onChange={()=>setMinutes(n)}/>{n}m</label>)}</div></div>
+      <div><span className="mv-sched__label">Plan type</span><div className="mv-seg" role="radiogroup" aria-label="Plan type">{kinds.map(([id,name])=><label key={id}><input type="radio" name="mv-tplan-kind" checked={kind===id} onChange={()=>setKind(id)}/>{name}</label>)}</div></div>
+      {kind==='week'&&<div><span className="mv-sched__label">Strength days per week</span><div className="mv-seg" role="radiogroup" aria-label="Strength days per week">{([1,2,3] as const).map(n=><label key={n}><input type="radio" name="mv-tplan-days" checked={days===n} onChange={()=>setDays(n)}/>{n}</label>)}</div></div>}
+      {kind==='swap'&&<label>Suggested movement<select value={swap} onChange={e=>setSwap(e.target.value)}>{Object.entries(exerciseCatalog).map(([id,e])=><option key={id} value={id}>{e.name}</option>)}</select></label>}
+    </div>
+    <div className="mv-tplan__actions"><Button className="mv-aiplan__go" onClick={()=>onStart(copy)}><Play aria-hidden/>Adapt and start</Button>
+      <div className="mv-actions"><Button variant="outline" onClick={save}><Bookmark aria-hidden/>Save copy</Button>{!MOVE_OWNER_PREVIEW&&<Button variant="outline" onClick={()=>onBuddy(copy)}><Users aria-hidden/>Invite a GymBro</Button>}</div></div>
     <details className="mv-details" onToggle={e=>setPreview(e.currentTarget.open)}><summary>Preview share card</summary>
     {session&&<label className="mv-choice"><input type="checkbox" checked={summary} onChange={e=>setSummary(e.target.checked)}/>Include set count and completion status</label>}
     {session?.status==='completed'&&<label className="mv-choice"><input type="checkbox" checked={milestone} onChange={e=>setMilestone(e.target.checked)}/>Share my workout completion milestone</label>}
-    <article className="mv-buddy"><b>{text}</b><p>Opens a personal copy of the A/B template.</p></article>{!MOVE_OWNER_PREVIEW&&<Button onClick={share}>Share workout card</Button>}
+    <article className="mv-buddy"><b>{text}</b><p>Opens a personal copy of the A/B template.</p></article>{!MOVE_OWNER_PREVIEW&&<Button onClick={share}><Share2 aria-hidden/>Share workout card</Button>}
     {preview&&!MOVE_OWNER_PREVIEW&&<SendWorkoutCard owner={owner} text={text} url={url.href}/>}</details>
-    <MoveCalendar minutes={minutes}/><p role="status">{notice}</p></section>;
+    <MoveCalendar minutes={minutes}/>{notice&&<p role="status">{notice}</p>}</section>;
 }

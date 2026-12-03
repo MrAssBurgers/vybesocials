@@ -1,3 +1,25 @@
+## December 3, 2026 - Gym lookup, chat coach with photos, training plan and You redesign (local, not published)
+
+Changes
+- My plan: a three-step builder (place, goals, schedule). At a gym you type a name or address; `gymBroCoach` action `gym` runs a Gemini Google-search lookup and returns the gym, equipment (only ids from a fixed list, only when a web source backs it) and source links. Users can remove or add equipment. The profile saves to `move_preferences/gym-profile` with a device copy (`src/features/move/moveGym.ts`), and the plan engine builds cardio and equipment from it.
+- Your training plan (`MovePlanShare`): cleaner card with A/B switch, movement list with thumbnails, segmented session/plan/day controls.
+- Coach: now a chat. Quick prompts, bubbles, typing dots, photo upload (resized to 768 px JPEG, under 900 KB, sent only with the latest message to Gemini and not stored), Enter to send.
+- You section: coach personality cards, Move Score visibility rows, switch rows for sounds and celebrations.
+
+Checks
+- Lint, app and functions typechecks, build, full tests (581 files passed, 1 skipped). New tests for the gym lookup, chat photos and gym-aware plans.
+- Phone-size preview of My plan, Coach chat and You (fake data harness, removed afterwards).
+
+Limits and blockers
+- Firestore rules only let the owner preview account write `move_preferences`; other accounts keep the gym profile on the device only.
+- Gym lookup was not run against live Gemini search; it needs `gymBroCoach` deployed.
+- Earlier blockers still open: VAPID key secret, feed read lease decision, reward record review.
+
+Next
+1. On publish: push main, deploy `gymBroCoach`, `manageAnnouncement`, `detectAiContent`.
+2. Try the gym lookup on a real gym in production and check the sources.
+3. Decide whether `move_preferences` should open to all MOVE users.
+
 ## December 3, 2026 - Published 70382d19; bug-log fixes committed locally (not published)
 
 Publish: production main was fast-forwarded 3b048560..70382d19 (no force).

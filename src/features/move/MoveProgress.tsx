@@ -1,6 +1,7 @@
 import { canUseMove, MOVE_OWNER_PREVIEW } from './movePreview';
 import { useEffect, useState } from 'react';
-import { Activity, Medal, Trophy } from 'lucide-react';
+import { Activity, Globe, Lock, Medal, MessageCircle, PartyPopper, Sparkles, Trophy, UserRound, Users, Volume2 } from 'lucide-react';
+import { Switch } from '@/components/ui/switch';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/auth';
@@ -62,17 +63,28 @@ export function MoveRankings({owner}:{owner:MoveOwner}) {
     {next&&<Button variant="outline" onClick={()=>setCursor(next)}>More rankings</Button>}</section>;
 }
 
+const coachStyles:[MoveSettings['style'],string,string,string][]=[['calm','🧘','Calm','Supportive and patient'],['energetic','🔥','Hype','Energetic gymbro vibes'],['direct','🎯','Direct','Straight to the point']];
+const visibilityOptions:[MoveSettings['visibility'],typeof Lock,string,string][]=[['private',Lock,'Only me','Your score stays private'],['friends',Users,'Friends','Show on friends leaderboard'],['community',Globe,'Everyone','Community and friends']];
 export function FitnessSettings({owner,settings,onSave}:{owner:MoveOwner;settings:MoveSettings;onSave:(s:MoveSettings)=>void}) {
   const [draft,setDraft]=useState(settings);
   const [status,setStatus]=useState('');
   const [busy,setBusy]=useState(false);
+  const changed=JSON.stringify(draft)!==JSON.stringify(settings);
   async function save() {setBusy(true);try{await moveCall('moveFitness',owner,{action:'settings',...draft});onSave(draft);setStatus('Saved to your account.');}catch{setStatus('Could not save. Community rankings require an eligible adult public account.');}finally{setBusy(false);}}
-  return <section className="mv-panel mv-flow"><h2>Fitness settings</h2>
-    <label>Share Move Score<select disabled={MOVE_OWNER_PREVIEW} value={draft.visibility} onChange={e=>setDraft({...draft,visibility:e.target.value as MoveSettings['visibility']})}><option value="private">Only me</option><option value="friends">Friends leaderboard</option><option value="community">Community and friends</option></select></label>
-    <label>Coach style<select value={draft.style} onChange={e=>setDraft({...draft,style:e.target.value as MoveSettings['style']})}><option value="calm">Calm and supportive</option><option value="energetic">Energetic gymbro</option><option value="direct">Straight to the point</option></select></label>
-    <label className="mv-choice"><input type="checkbox" checked={draft.sounds} onChange={e=>setDraft({...draft,sounds:e.target.checked})}/>Timer sounds</label>
-    <label className="mv-choice"><input type="checkbox" checked={draft.celebrations} onChange={e=>setDraft({...draft,celebrations:e.target.checked})}/>Workout celebrations</label>
-    <Button disabled={busy} onClick={save}>Save fitness settings</Button><p role="status">{status}</p></section>;
+  return <section className="mv-panel mv-flow mv-you" aria-labelledby="mv-you-title">
+    <div className="mv-you__head"><span className="mv-aiplan__badge"><UserRound aria-hidden/>You</span><h2 id="mv-you-title">Make MOVE yours</h2><p>Your coach, your privacy, your vibe.</p></div>
+    <fieldset><legend className="mv-you__legend"><MessageCircle aria-hidden/>Coach personality</legend>
+      <div className="mv-you__cards">{coachStyles.map(([id,emoji,name,hint])=><label key={id} className="mv-you__card" data-on={draft.style===id||undefined}>
+        <input type="radio" name="mv-style" checked={draft.style===id} onChange={()=>setDraft({...draft,style:id})}/><span aria-hidden>{emoji}</span><b>{name}</b><small>{hint}</small></label>)}</div></fieldset>
+    <fieldset disabled={MOVE_OWNER_PREVIEW}><legend className="mv-you__legend"><Trophy aria-hidden/>Who sees your Move Score</legend>
+      <div className="mv-you__rows">{visibilityOptions.map(([id,Icon,name,hint])=><label key={id} className="mv-you__row" data-on={draft.visibility===id||undefined}>
+        <input type="radio" name="mv-visibility" checked={draft.visibility===id} onChange={()=>setDraft({...draft,visibility:id})}/><Icon aria-hidden/><span><b>{name}</b><small>{hint}</small></span><i className="mv-you__radio" aria-hidden/></label>)}</div></fieldset>
+    <fieldset><legend className="mv-you__legend"><Sparkles aria-hidden/>During workouts</legend>
+      <div className="mv-you__rows">
+        <label className="mv-you__row"><Volume2 aria-hidden/><span><b>Timer sounds</b><small>Beeps for rest and holds</small></span><Switch checked={draft.sounds} onCheckedChange={v=>setDraft({...draft,sounds:v})} aria-label="Timer sounds"/></label>
+        <label className="mv-you__row"><PartyPopper aria-hidden/><span><b>Celebrations</b><small>Confetti when you finish</small></span><Switch checked={draft.celebrations} onCheckedChange={v=>setDraft({...draft,celebrations:v})} aria-label="Workout celebrations"/></label>
+      </div></fieldset>
+    <Button className="mv-aiplan__go" disabled={busy||!changed} onClick={save}>{busy?'Saving…':changed?'Save fitness settings':'All saved'}</Button><p role="status" className="mv-aiplan__notice">{status}</p></section>;
 }
 const XP_PER_LEVEL = 72; // Mirrors the level formula in functions/src/moveScores.ts.
 export function ScoreCard({summary}:{summary:ScoreSummary|null}) {

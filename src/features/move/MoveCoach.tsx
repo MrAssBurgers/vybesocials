@@ -1,6 +1,8 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
+import {Bot,Dumbbell,ImagePlus,Play,SendHorizontal,TrendingUp,X} from 'lucide-react';
+import {loadGymProfile,type GymProfile} from './moveGym';
 import {Button} from '@/components/ui/button';
-import {getDocument,setDocument,deleteDocument} from '@/lib/firebase/firestoreDb';
+import {getDocument,setDocument} from '@/lib/firebase/firestoreDb';
 import {moveCall,type MoveOwner,type MoveSettings} from './moveService';
 import {groceryList,mealChoices,meals,allergyReviewedMeals,adaptMeal,ingredientOptions,groceryCost} from './moveMeals';
 import type {BuddyPlan} from './GymBro';
@@ -9,7 +11,8 @@ const gearNames:Record<string,string>={bench:'Bench',dumbbells:'Dumbbells','leg-
 type Source = {uri:string;title:string};
 type Preferences = {gym:string;branch:string;equipment:string[];excluded:string[];appliance:string;servings:number;favorites:string[];research:string;sources:Source[];checkedAt:number;notes:string;budget:string;skill:string;foodNotes:string;menu:string[];allergies?:string;approved?:string[];swaps?:Record<string,string>;pantry?:string[];prices?:Record<string,number>;mealCount?:number};
 const empty:Preferences={gym:'',branch:'',equipment:[],excluded:[],appliance:'Any',servings:2,favorites:[],research:'',sources:[],checkedAt:0,notes:'',budget:'',skill:'Beginner',foodNotes:'',menu:[]};
-type Message = {role:'user'|'assistant';content:string};
+type Message = {role:'user'|'assistant';content:string;image?:string};
+const quickPrompts:[string,string][]=[['📸','What can I do with this machine? 📸'],['⚡','Build me a 30-minute workout'],['🧱','How do I train for abs?'],['🍳','High-protein breakfast ideas'],['😮‍💨','I am sore today. What should I do?']];
 const ingredientNames=[...new Set(meals.flatMap(m=>m.ingredients.map(i=>i.name)))].sort();
 export function MoveCoach({owner,style,progress,onPlan}:{owner:MoveOwner;style:MoveSettings['style'];progress:{finished:number;sets:number;cardioMinutes:number};onPlan:(plan:BuddyPlan,equipment:string[])=>void}) {
   const path='profiles/'+owner.profileId+'/move_preferences';
@@ -20,53 +23,54 @@ export function MoveCoach({owner,style,progress,onPlan}:{owner:MoveOwner;style:M
   const [includeProgress,setIncludeProgress]=useState(false);
   const [messages,setMessages]=useState<Message[]>([]);
   const [input,setInput]=useState('');
+  const [image,setImage]=useState<string|null>(null);
   const [suggestion,setSuggestion]=useState<BuddyPlan|null>(null);
   const [minutes,setMinutes]=useState(30);
-  const [place,setPlace]=useState('Primary gym');
-  const [photo,setPhoto]=useState<File|null>(null);
-  const [photoHint,setPhotoHint]=useState('');
+  const [gym,setGym]=useState<GymProfile|null>(null);
   const [suggestedMeals,setSuggestedMeals]=useState<string[]>([]);
   const [mealOpen,setMealOpen]=useState(false);
   const [reload,setReload]=useState(0);
+  const listRef=useRef<HTMLOListElement>(null);
+  const fileRef=useRef<HTMLInputElement>(null);
   useEffect(()=>{
     let live=true;setReady(false);
-    getDocument<Preferences>(path,place==='Primary gym'?'coach':place==='Travel gym'?'travel':'home').then(row=>{if(live){setPrefs({...empty,...row});setReady(true);}})
-      .catch(()=>{if(live)setNotice('Could not load your private preferences.');});
+    getDocument<Preferences>(path,'coach').then(row=>{if(live){setPrefs({...empty,...row});setReady(true);}})
+      .catch(()=>{if(live){setReady(true);setNotice('Could not load your private preferences.');}});
+    void loadGymProfile(owner).then(g=>{if(live)setGym(g);});
     return ()=>{live=false;};
-  },[path,reload,place]);
+  },[path,reload,owner.uid,owner.profileId]);
+  useEffect(()=>{const list=listRef.current;if(list)list.scrollTop=list.scrollHeight;},[messages,busy]);
   function field<K extends keyof Preferences>(k:K,v:Preferences[K]){setPrefs(p=>({...p,[k]:v}));}
   function toggle(k:'equipment'|'excluded'|'favorites',v:string){field(k,prefs[k].includes(v)?prefs[k].filter(x=>x!==v):[...prefs[k],v]);}
-  async function save(remove=false){setBusy(true);try{
-    if(remove){await deleteDocument(path,place==='Primary gym'?'coach':place==='Travel gym'?'travel':'home');setPrefs(empty);setSuggestedMeals([]);setMessages([]);setSuggestion(null);}
-    else await setDocument(path,place==='Primary gym'?'coach':place==='Travel gym'?'travel':'home',prefs,false);
-    setNotice(remove?'Private preferences deleted.':'Private preferences saved.');
-  }catch{setNotice('Could not save. Try again.');}finally{setBusy(false);}}
-  async function identify(){
-    if(!photo)return;
-    setBusy(true);setPhotoHint('');
+  async function save(){setBusy(true);try{await setDocument(path,'coach',prefs,false);setNotice('Private preferences saved.');}catch{setNotice('Could not save. Try again.');}finally{setBusy(false);}}
+  async function attach(file:File|undefined){
+    if(!file)return;
+    if(file.size>15000000){setNotice('Choose an image under 15 MB.');return;}
     try{
-      const bitmap=await createImageBitmap(photo);
-      const scale=Math.min(1,640/Math.max(bitmap.width,bitmap.height));
+      const bitmap=await createImageBitmap(file);
+      const scale=Math.min(1,768/Math.max(bitmap.width,bitmap.height));
       const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
       try{const ctx=canvas.getContext('2d');if(!ctx)throw Error();ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);}finally{bitmap.close();}
-      const result=await moveCall<{reply:string}>('gymBroCoach',owner,{action:'photo',image:canvas.toDataURL('image/jpeg',.72)});
-      setPhotoHint(result.reply);setPhoto(null);
-    }catch{setNotice('Photo lookup is unavailable. You can still select equipment yourself.');}finally{setBusy(false);}
+      let url=canvas.toDataURL('image/jpeg',.78);
+      if(url.length>880000)url=canvas.toDataURL('image/jpeg',.55);
+      if(url.length>880000){setNotice('That photo is too detailed. Try a smaller one.');return;}
+      setImage(url);setNotice('');
+    }catch{setNotice('That image could not be opened. Try a JPG or PNG.');}
   }
-  async function research(){
-    setBusy(true);setNotice('');
-    try{const r=await moveCall<{reply:string;sources:Source[];checkedAt:number}>('gymBroCoach',owner,{action:'research',gym:prefs.gym,branch:prefs.branch});
-      setPrefs(p=>({...p,research:r.reply,sources:r.sources,checkedAt:r.checkedAt}));}
-    catch{setNotice('Branch lookup is unavailable. Confirm the equipment below.');}finally{setBusy(false);}
+  async function send(text=input){
+    const content=text.trim()||(image?'What do you see? Any advice?':'');
+    if(!content||busy)return;
+    const mine:Message={role:'user',content,...(image?{image}:{})};
+    const next=[...messages,mine].slice(-10);
+    setMessages(next);setInput('');setBusy(true);setNotice('');setSuggestion(null);
+    const photo=image;setImage(null);
+    try{const r=await moveCall<{reply:string;plan:BuddyPlan|null;mealIds:string[]}>('gymBroCoach',owner,{action:'chat',messages:next.map(m=>({role:m.role,content:m.content})),...(photo?{image:photo}:{}),
+        preferences:{equipment:gym?.equipment??prefs.equipment,gym:gym?.name,style,notes:prefs.notes,...(includeProgress?{progress}:{}),allergies:prefs.allergies??'',excludedIngredients:prefs.excluded,foodPreferences:prefs.foodNotes,budget:prefs.budget,skill:prefs.skill,servings:prefs.servings,eligibleMeals:options.map(m=>m.id)}});
+      setMessages([...next,{role:'assistant',content:r.reply}]);setSuggestion(r.plan);setSuggestedMeals(r.mealIds??[]);}
+    catch(error){setMessages(messages);setInput(content);setImage(photo);setNotice(error instanceof Error&&error.message&&!/internal/i.test(error.message)?error.message:'GymBro could not answer. Your message is ready to resend.');}
+    finally{setBusy(false);}
   }
-  async function send(){
-    if(!input.trim()||busy)return;
-    const next:Message[]=[...messages,{role:'user' as const,content:input.trim()}].slice(-10);
-    setBusy(true);setNotice('');setSuggestion(null);
-    try{const r=await moveCall<{reply:string;plan:BuddyPlan|null;mealIds:string[]}>('gymBroCoach',owner,{action:'chat',messages:next,preferences:{equipment:prefs.equipment,style,notes:prefs.notes,...(includeProgress?{progress}:{}),allergies:prefs.allergies??'',excludedIngredients:prefs.excluded,foodPreferences:prefs.foodNotes,budget:prefs.budget,skill:prefs.skill,servings:prefs.servings,eligibleMeals:options.map(m=>m.id)}});
-      setMessages([...next,{role:'assistant',content:r.reply}]);setInput('');setSuggestion(r.plan);setSuggestedMeals(r.mealIds??[]);}
-    catch{setNotice('Coach is unavailable. Your message is ready to retry.');}finally{setBusy(false);}
-  }
+  const appGear=(gym?.equipment??prefs.equipment).filter(id=>id in gearNames);
   const options=allergyReviewedMeals(mealChoices([],prefs.appliance,minutes).map(m=>adaptMeal(m,prefs.swaps??{}))
     .filter(m=>m.ingredients.every(i=>!prefs.excluded.includes(i.name))),prefs.allergies??'',prefs.approved??[]);
   const menu=options.filter(m=>prefs.menu.includes(m.id));
@@ -75,26 +79,34 @@ export function MoveCoach({owner,style,progress,onPlan}:{owner:MoveOwner;style:M
   const totalCost=groceryCost(groceries,prefs.prices??{},prefs.pantry);
   const priced=options.map(meal=>({meal,cost:groceryCost(groceryList([{meal,servings:prefs.servings}]),prefs.prices??{},prefs.pantry)}))
     .filter((row):row is {meal:typeof options[number];cost:number}=>row.cost!==null).sort((a,b)=>a.cost-b.cost);
-  return <section className="mv-panel mv-flow"><h2>Vybe AI GymBro</h2>
-    <p>Build a session, find a swap, or plan food for the week.</p>
-    <label className="mv-choice"><input type="checkbox" checked={includeProgress} onChange={e=>setIncludeProgress(e.target.checked)}/>Include my completed workouts, set count and cardio minutes with my next message</label>
-    <ol className="mv-dialog">{messages.map((m,i)=><li key={i} data-speaker={m.role}><b>{m.role==='user'?'You':'GymBro AI'}</b><p>{m.content}</p></li>)}</ol>
-    <form className="mv-actions" onSubmit={e=>{e.preventDefault();void send();}}>
-      <label className="grow">Ask your coach<input maxLength={1200} value={input} onChange={e=>setInput(e.target.value)} placeholder="I have 30 minutes and dumbbells"/></label><Button disabled={busy||!input.trim()}>Send to coach</Button></form>
-    {suggestion&&<div className="mv-buddy"><strong>Workout {suggestion.routine} · {suggestion.minutes} min</strong><Button onClick={()=>onPlan(suggestion,prefs.equipment)}>Preview and adapt workout</Button><Button variant="outline" disabled={busy} onClick={async()=>{setBusy(true);try{await setDocument(path,'saved-plan',{...suggestion,version:1},false);setNotice('Saved to My plan.');}catch{setNotice('Could not save your workout. Try again.');}finally{setBusy(false);}}}>Save to My plan</Button></div>}
-    {suggestedMeals.length>0&&<Button onClick={()=>{field('menu',options.filter(o=>suggestedMeals.includes(o.id)).map(o=>o.id));setMealOpen(true);}}>Review suggested meal plan</Button>}
-    <details className="mv-details"><summary>My gym and training preferences</summary><fieldset className="mv-flow" disabled={busy||!ready}>
-      <label>Training location<select value={place} onChange={e=>{setPlace(e.target.value);setPrefs(empty);setReady(false);setPhoto(null);setPhotoHint('');setSuggestion(null);setSuggestedMeals([]);}}><option>Primary gym</option><option>Travel gym</option><option>Home</option></select></label>
-      <label>Gym name<input maxLength={90} value={prefs.gym} onChange={e=>setPrefs({...prefs,gym:e.target.value,research:'',sources:[],checkedAt:0,equipment:[]})}/></label>
-      <label>City or branch<input maxLength={90} value={prefs.branch} onChange={e=>setPrefs({...prefs,branch:e.target.value,research:'',sources:[],checkedAt:0,equipment:[]})}/></label>
-      <Button disabled={prefs.gym.trim().length<2||prefs.branch.trim().length<2} onClick={research}>Look up this branch</Button><p>Only the gym and branch are sent to search.</p>
-      {prefs.research&&<div><p>{prefs.research}</p><small>Checked {new Date(prefs.checkedAt).toLocaleDateString()}</small><ul>{prefs.sources.filter(s=>s.uri.startsWith('https://')).map((s,i)=><li key={i}><a className="underline" href={s.uri} target="_blank" rel="noreferrer">{s.title||'Facility source'}</a></li>)}</ul></div>}
-      <label>Optional equipment photo<input type="file" accept="image/*" onChange={e=>{setPhotoHint('');const f=e.target.files?.[0];setPhoto(f&&f.size<=10000000?f:null);if(f&&f.size>10000000)setNotice('Choose an image under 10 MB.');}}/></label>
-      {photo&&<Button variant="outline" onClick={identify}>Send equipment photo to AI</Button>}{photoHint&&<p>{photoHint}</p>}
-      <fieldset><legend>Equipment I can use today</legend><div className="mv-chips">{Object.entries(gearNames).map(([id,label])=><label className="mv-choice" key={id}><input type="checkbox" checked={prefs.equipment.includes(id)} onChange={()=>toggle('equipment',id)}/>{label}</label>)}</div></fieldset>
-      <label>Preferences for the coach<input maxLength={500} value={prefs.notes} onChange={e=>field('notes',e.target.value)} placeholder="Experience, available days, meals or equipment"/></label>
-      <Button onClick={()=>save()}>Save private preferences</Button><Button variant="outline" onClick={()=>save(true)}>Delete saved preferences</Button></fieldset></details>
-    <details className="mv-details" open={mealOpen} onToggle={e=>setMealOpen(e.currentTarget.open)}><summary>Meal prep and groceries</summary><div className="mv-flow">
+  return <div className="mv-flow mv-tab-pane">
+  <section className="mv-panel mv-chat" aria-label="Chat with GymBro AI">
+    <header className="mv-chat__head"><span className="mv-chat__avatar" aria-hidden><Bot/></span><div><b>GymBro AI</b><small><i className="mv-chat__dot" aria-hidden/>{gym?'Knows '+gym.name:'Your training and food coach'}</small></div>
+      <label className="mv-chat__share" title="Share my workout stats with my next message"><input type="checkbox" checked={includeProgress} onChange={e=>setIncludeProgress(e.target.checked)}/><TrendingUp aria-hidden/><span>Stats</span></label></header>
+    <ol className="mv-chat__list" ref={listRef} aria-live="polite">
+      {messages.length===0&&<li className="mv-chat__hello"><span aria-hidden>👋</span><b>Hey, I'm your GymBro.</b><p>Ask me anything about training or food, or send a photo of a machine, your setup or your meal.</p>
+        <div className="mv-chat__prompts">{quickPrompts.map(([emoji,text])=><button type="button" key={text} onClick={()=>text.includes('📸')?fileRef.current?.click():void send(text)}><span aria-hidden>{emoji}</span>{text.replace(' 📸','')}</button>)}</div></li>}
+      {messages.map((m,i)=><li key={i} data-speaker={m.role}>{m.image&&<img src={m.image} alt="Photo you sent"/>}{m.content.split(/\n{2,}/).map((para,j)=><p key={j}>{para}</p>)}</li>)}
+      {busy&&<li data-speaker="assistant" className="mv-chat__typing" aria-label="GymBro is typing"><i/><i/><i/></li>}
+    </ol>
+    {suggestion&&<div className="mv-chat__plan"><Dumbbell aria-hidden/><div><b>Workout {suggestion.routine} · {suggestion.minutes} min</b><small>Adapted to your equipment</small></div>
+      <Button size="sm" onClick={()=>onPlan(suggestion,appGear)}><Play aria-hidden/>Start</Button>
+      <Button size="sm" variant="outline" disabled={busy} onClick={async()=>{setBusy(true);try{await setDocument(path,'saved-plan',{...suggestion,version:1},false);setNotice('Saved to My plan.');}catch{setNotice('Could not save your workout. Try again.');}finally{setBusy(false);}}}>Save</Button></div>}
+    {suggestedMeals.length>0&&<Button variant="outline" onClick={()=>{field('menu',options.filter(o=>suggestedMeals.includes(o.id)).map(o=>o.id));setMealOpen(true);}}>Review suggested meal plan</Button>}
+    {image&&<div className="mv-chat__attach"><img src={image} alt="Photo to send"/><button type="button" aria-label="Remove photo" onClick={()=>setImage(null)}><X aria-hidden/></button></div>}
+    <form className="mv-chat__composer" onSubmit={e=>{e.preventDefault();void send();}}>
+      <input ref={fileRef} type="file" accept="image/*" hidden onChange={e=>{void attach(e.target.files?.[0]);e.target.value='';}}/>
+      <button type="button" className="mv-chat__icon" aria-label="Attach a photo" onClick={()=>fileRef.current?.click()} disabled={busy}><ImagePlus aria-hidden/></button>
+      <textarea rows={1} maxLength={1200} value={input} aria-label="Message GymBro" placeholder={image?'Add a question about this photo…':'Message GymBro…'}
+        onChange={e=>{setInput(e.target.value);e.currentTarget.style.height='auto';e.currentTarget.style.height=Math.min(140,e.currentTarget.scrollHeight)+'px';}}
+        onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void send();}}}/>
+      <button type="submit" className="mv-chat__send" aria-label="Send" disabled={busy||(!input.trim()&&!image)}><SendHorizontal aria-hidden/></button>
+    </form>
+    {notice&&<p role="status" className="mv-chat__notice">{notice}</p>}
+    <p className="mv-chat__fine">AI coaching, not medical advice. Photos are sent to Google Gemini to answer and are not saved by VYBE.</p>
+  </section>
+  <section className="mv-panel mv-flow">
+    <details className="mv-details" open={mealOpen} onToggle={e=>setMealOpen(e.currentTarget.open)}><summary>🥗 Meal prep and groceries</summary><div className="mv-flow">
       <p>Check every ingredient against your allergies and the package label, including cross-contact warnings.</p>
       <div className="mv-fields"><label>Budget for this batch<input maxLength={50} value={prefs.budget} placeholder="e.g. $25 total" onChange={e=>field('budget',e.target.value)}/></label>
       <label>Cooking experience<select value={prefs.skill} onChange={e=>field('skill',e.target.value)}><option>Beginner</option><option>Comfortable</option></select></label></div>
@@ -119,6 +131,6 @@ export function MoveCoach({owner,style,progress,onPlan}:{owner:MoveOwner;style:M
       {menu.length>0&&<><h3>Combined grocery list</h3><ul>{groceries.map(i=><li key={i.name}>{i.grams} g · {i.name}{prefs.pantry?.includes(i.name)?' (in pantry)':''}</li>)}</ul>{totalCost!==null&&<p>Estimated ingredient cost · {totalCost.toFixed(2)} in your currency. Store package totals can vary.</p>}<h3>Prep sequence</h3>{[...menu].sort((a,b)=>b.minutes-a.minutes).map(m=><div key={m.id}><b>{m.name} · {prefs.servings} servings</b><ul>{m.ingredients.map(i=><li key={i.name}>{i.grams*prefs.servings} g {i.name}</li>)}</ul><ol className="list-decimal pl-5">{m.steps.map(s=><li key={s}>{s}</li>)}</ol></div>)}
       <p>Refrigerate in shallow containers within 2 hours (1 hour above 90°F). Keep at 40°F or colder for up to 3–4 days. Reheat cooked leftovers to 165°F. <a className="underline" href="https://www.fsis.usda.gov/food-safety/safe-food-handling-and-preparation/food-safety-basics/leftovers-and-food-safety" target="_blank" rel="noreferrer">USDA food safety</a></p></>}
       <Button disabled={!ready||busy} onClick={()=>save()}>Save meal preferences and favorites</Button></div></details>
-    {notice&&<p role="status">{notice}</p>}{!ready&&<button onClick={()=>setReload(n=>n+1)}>Reload preferences</button>}
-  </section>;
+    {!ready&&<button onClick={()=>setReload(n=>n+1)}>Reload preferences</button>}
+  </section></div>;
 }

@@ -42,6 +42,15 @@ describe('evidence-based MOVE plans', () => {
     for (const source of Object.values(planSources)) expect(source.url).toMatch(/^https:\/\/doi\.org\/10\./);
   });
 
+  it('builds around the equipment a looked-up gym actually has', () => {
+    const gym = { ...base, goals: ['lose-fat'] as typeof base.goals, experience: 'some' as const, equipment: ['dumbbells', 'rower'] as const, gymName: 'Iron Works' };
+    const plan = buildWeeklyPlan({ ...gym, equipment: [...gym.equipment] });
+    expect(plan.equipment).toEqual(['dumbbells']);
+    expect(plan.week.filter(d => d.kind === 'cardio' || d.kind === 'intervals').every(d => d.detail.includes('rower'))).toBe(true);
+    expect(validPlanInput({ ...gym, equipment: ['laser-cannon'] })).toBe(false);
+    expect(validPlanInput({ ...gym, gymName: 'x'.repeat(121) })).toBe(false);
+  });
+
   it('rejects malformed input', () => {
     expect(validPlanInput(base)).toBe(true);
     expect(validPlanInput({ ...base, goals: [] })).toBe(false);
