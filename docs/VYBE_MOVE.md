@@ -12,7 +12,7 @@ Choose Fitness on Home or during onboarding. Today opens the next workout or res
 
 The two routines draw on 21 illustrated exercises. The setup preview shows the actual movements, sets, targets and rest selected from the person's time, readiness, restrictions and available equipment. The journal stores individual set effort, load, unit, timer deadlines and substitutions. Offline entries queue locally and conflicting edits can be reviewed on reconnect. Skipping a movement leaves an explicit checkpoint. A partial finish keeps the sets already logged.
 
-The weekly ring, six-week history, dashboard entrance, selected tabs, timer, exercise demonstrations and completion medal animate from actual state. Reduced-motion settings override decorative animation. Timer audio and celebrations have individual controls.
+The weekly ring, six-week history, dashboard entrance, selected tabs, timer, exercise demonstrations and completion medal animate from actual state. Rest screens show what comes next and allow adding 15 seconds, up to 10 minutes. Reduced-motion settings override decorative animation. Timer audio and celebrations have individual controls; turning celebrations off also hides confetti and the set-logged burst.
 
 ## How a shared workout works
 

@@ -6,6 +6,16 @@ The full release verification passed 5,601 tests with six skipped, frontend type
 
 Release the guarded Firebase backend on the dedicated release branch first. Its workflow preserves the active Firestore rules outside the one reviewed profile-subcollection change and targets only the MOVE callables. The lobby returns no shared rooms during the preview and uses no new index. Once that workflow succeeds, fast-forward production and verify the live Hosting version.
 
+## December 3, 2026 - VYBE MOVE visual redesign
+
+On the local feature/move-redesign branch, MOVE has a new front-end layer with no backend, rules, index or scoring changes. The dashboard hero previews the next routine with animated movement thumbnails and shows a Move Score and level chip. Tabs are a scrollable pill bar. Setup uses routine cards, readiness cards and a time selector. The guided session has a per-set progress track, a larger gradient exercise figure with a finish-position ghost and tempo bar, numbered technique cues, a reps stepper with an "I hit the target" shortcut, effort cards, a pain toggle and a sticky Log set dock. Rest shows a set-logged burst, a gradient ring that pulses in the last five seconds, an Up next card and +15 s. The completion screen has a medal, confetti, count-up stats and effort-coded sets. The Move Score card shows progress to the next level using the server formula. Confetti and bursts respect the celebrations setting and reduced motion.
+
+`extendRest` in `moveWorkout.ts` adds bounded rest time (rest phase only, capped at 10 minutes), because `setTimer` rejects duration changes. Three unit tests cover it. Workout route tests now use the radio controls for readiness, time and effort.
+
+Checks: types, lint and production build passed. 87 focused MOVE tests passed and the full suite passed 5,604 tests with six skipped. Before the final CSS-only fixes, browser checks at 320 and 375 CSS pixels in dark and light themes rendered the real components in a throwaway, uncommitted harness with synthetic workouts. Logging a set, the rest screen and +15 s were exercised; there was no horizontal overflow. Signed-in Firebase and physical-device review remain open.
+
+Next three tasks: owner review of the redesign on a real phone, Design Critic review per publishing rules, then the open GymBro two-device validation.
+
 ## December 2, 2026 - VYBE MOVE and GymBro
 
 On the local feature/social-fitness branch, Social and Fitness sit together on Home. Choosing Fitness during onboarding opens the workout area. Users can preview an adapted session, log or skip sets, resume a timer, review progress and control sound, celebrations and score visibility. Dashboard, chart, exercise and session transitions respect reduced motion.

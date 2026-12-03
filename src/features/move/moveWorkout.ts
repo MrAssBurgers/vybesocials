@@ -391,6 +391,21 @@ export function setTimer(session: MoveSession, timer: RestTimerCheckpoint, now =
   return { ...session, updatedAt: now, timer };
 }
 
+/** Adds rest time between sets. Bounded so a reopened app can never inflate a rest beyond ten minutes. */
+export const MAX_REST_MS = 10 * 60 * 1000;
+export function extendRest(session: MoveSession, addMs = 15000, now = Date.now()): MoveSession {
+  const timer = session.timer;
+  if (session.status !== 'active' || session.phase !== 'rest' || !timer || !Number.isSafeInteger(addMs) || addMs <= 0) return session;
+  const left = restRemainingMs(timer, now);
+  const durationMs = Math.min(MAX_REST_MS, timer.durationMs + addMs);
+  const added = durationMs - timer.durationMs;
+  if (left === 0 || added <= 0) return session;
+  const next: RestTimerCheckpoint = timer.state === 'running'
+    ? { state: 'running', durationMs, endsAtMs: now + left + added }
+    : { state: 'paused', durationMs, remainingMs: left + added };
+  return { ...session, updatedAt: now, timer: next };
+}
+
 export function toggleTimer(session: MoveSession, now = Date.now()): MoveSession {
   return session.timer ? setTimer(session, toggledTimer(session.timer, now), now) : session;
 }

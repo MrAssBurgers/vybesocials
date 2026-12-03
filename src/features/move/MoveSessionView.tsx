@@ -1,66 +1,131 @@
-import { lazy, Suspense, useState, type FormEvent } from 'react';
-import { Check, CheckCheck, CircleHelp } from 'lucide-react';
+import { lazy, Suspense, useEffect, useState, type CSSProperties, type FormEvent } from 'react';
+import { Check, CheckCheck, ChevronDown, Flag, Minus, Plus, Repeat2, SkipForward, Sparkles, Target } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { MoveRestTimer } from './MoveRestTimer';
 import { ExerciseMotion } from './ExerciseMotion';
 import { restRemainingMs } from './restTimer';
-import {skipMovement} from './moveWorkout';
-import { availableSubstitutions, beginSets, exerciseCatalog, finishCardio, finishPartial, logSet, nextAfterRest, setTimer, startCardio, substitute, toggleCardio, type MoveSession } from './moveWorkout';
+import { skipMovement, extendRest } from './moveWorkout';
+import { availableSubstitutions, beginSets, exerciseCatalog, finishCardio, finishPartial, logSet, nextAfterRest, setTimer, startCardio, substitute, toggleCardio, type MoveEffort, type MoveSession } from './moveWorkout';
 
 type Props = { session: MoveSession; change: (session: MoveSession) => void; busy: boolean };
 const AutoCount = import.meta.env.VITE_MOVE_AUTO_COUNT === 'true'
   ? lazy(() => import('./MoveAutoCount').then(module => ({ default: module.MoveAutoCount })))
   : null;
+
+const restLines = ['Breathe. Shake it out.', 'Sip some water.', 'Reset your grip and posture.', 'Easy breaths. You earned this one.'];
+
+/** One pill per planned set, grouped by movement, so progress reads at a glance between sets. */
+function SetTrack({ session }: { session: MoveSession }) {
+  const total = session.plan.reduce((n, e) => n + e.sets, 0);
+  const skipped = new Set((session.skipped ?? []).map(s => s.planIndex));
+  return <div className="mv-track-wrap">
+    <div className="mv-line"><strong>Workout {session.routine}</strong><span className="mv-count">{session.logs.length} / {total} sets</span></div>
+    <div className="mv-settrack" role="progressbar" aria-label="Planned sets logged" aria-valuenow={session.logs.length} aria-valuemin={0} aria-valuemax={total}>
+      {session.plan.map((step, index) => {
+        const done = session.logs.filter(log => log.planIndex === index).length;
+        return <span key={index} className="mv-settrack__group" data-current={index === session.exerciseIndex || undefined} data-skipped={skipped.has(index) || undefined}>
+          {Array.from({ length: step.sets }, (_, set) => <i key={set} data-done={set < done || undefined}
+            data-live={index === session.exerciseIndex && set === done && session.phase === 'exercise' || undefined} />)}
+        </span>;
+      })}
+    </div>
+  </div>;
+}
+
+function UpNext({ session }: { session: MoveSession }) {
+  const index = session.exerciseIndex;
+  const step = session.plan[index];
+  const done = session.logs.filter(log => log.planIndex === index).length;
+  const nextIndex = done >= step.sets ? index + 1 : index;
+  const next = session.plan[nextIndex];
+  if (!next) return null;
+  const ex = exerciseCatalog[next.exerciseId];
+  const set = nextIndex === index ? done + 1 : 1;
+  return <p className="mv-upnext"><span>Up next</span><strong>{ex.name}</strong>
+    <small>Set {set} of {next.sets} · {next.target} {ex.measure}{ex.perSide ? ' per side' : ''}</small></p>;
+}
+
 export function MoveSessionView({ session, change, busy }: Props) {
   const planned = session.plan[session.exerciseIndex];
   const exercise = exerciseCatalog[planned?.exerciseId];
   const setCount = session.logs.filter(log => log.planIndex === session.exerciseIndex).length;
-  const total = session.plan.reduce((n, e) => n + e.sets, 0);
   const [confirmEnd, setConfirmEnd] = useState(false);
   if (!exercise) return <p role="alert">This movement is unavailable. Return to your workout history.</p>;
-  const progress = <div className="mv-meter" role="progressbar" aria-label="Planned sets logged" aria-valuenow={session.logs.length} aria-valuemin={0} aria-valuemax={total}><span style={{width: 100 * session.logs.length / Math.max(1,total) + '%'}} /></div>;
-  return <div className="mv-flow">
-    <div className="mv-panel mv-progress"><div className="mv-line"><strong>Workout {session.routine}</strong><span>{session.logs.length} / {total} sets</span></div>{progress}</div>
-    <article className="mv-panel mv-flow mv-active" key={session.phase + planned.exerciseId + setCount}>
+  const lastLog = session.logs.at(-1);
+  const swaps = availableSubstitutions(session);
+  return <div className="mv-flow mv-session" data-phase={session.phase}>
+    <SetTrack session={session} />
+    <article className="mv-panel mv-flow mv-active mv-stage" key={session.phase + planned.exerciseId + setCount}>
       {session.phase === 'warmup' && <>
+        <div className="mv-kicker"><Sparkles aria-hidden/>Step 1 · Wake up</div>
         <h2>Warmup</h2><p>Start with comfortable movement and a light practice set for your first exercise.</p>
+        <ul className="mv-warm-list" aria-label="Warmup ideas"><li>Easy marching or walking</li><li>Arm circles both ways</li><li>A few slow bodyweight squats</li></ul>
         {session.timer && <MoveRestTimer timer={session.timer} label="Warmup" actionLabel="Begin exercises" onChange={timer => change(setTimer(session,timer))} onNextSet={() => change(beginSets(session))} />}
       </>}
       {session.phase === 'rest' && <>
-        <div className="mv-kicker"><CheckCheck aria-hidden/> Set logged</div>
-        <h2>Rest before your next set</h2>
-        {session.timer && <MoveRestTimer timer={session.timer} onChange={timer => change(setTimer(session,timer))} onNextSet={() => change(nextAfterRest(session))} />}
+        <div className="mv-logged-burst" aria-hidden="true"><span><Check/></span>{Array.from({length:8},(_,i)=><i key={i} style={{'--i':i} as CSSProperties}/>)}</div>
+        <div className="mv-kicker mv-kicker--center"><CheckCheck aria-hidden/> Set logged{lastLog ? ' · ' + lastLog.amount + ' ' + lastLog.measure : ''}</div>
+        <h2 className="mv-center">Rest before your next set</h2>
+        <p className="mv-center mv-soft">{restLines[session.logs.length % restLines.length]}</p>
+        {session.timer && <MoveRestTimer timer={session.timer} upNext={<UpNext session={session}/>}
+          onExtend={() => change(extendRest(session))}
+          onChange={timer => change(setTimer(session,timer))} onNextSet={() => change(nextAfterRest(session))} />}
       </>}
       {session.phase === 'exercise' && <>
-        <span className="mv-kicker">Exercise {session.exerciseIndex + 1} of {session.plan.length}</span>
-        <h2>{exercise.name}</h2>
-        <p>Set {setCount + 1} of {planned.sets} · {planned.target} {exercise.measure}{exercise.perSide ? ' per side' : ''}</p>
+        <div className="mv-stage__head">
+          <span className="mv-kicker">Exercise {session.exerciseIndex + 1} of {session.plan.length}</span>
+          <h2>{exercise.name}</h2>
+          <div className="mv-target">
+            <span className="mv-pill mv-pill--lime"><Target aria-hidden/>{planned.target} {exercise.measure}{exercise.perSide ? ' per side' : ''}</span>
+            <span className="mv-pill">Set {setCount + 1} of {planned.sets}</span>
+            <span className="mv-dots" aria-hidden="true">{Array.from({length:planned.sets},(_,i)=><i key={i} data-done={i < setCount || undefined} data-live={i === setCount || undefined}/>)}</span>
+          </div>
+        </div>
         <ExerciseMotion id={planned.exerciseId}/>
-        <div className="mv-technique"><strong><CircleHelp aria-hidden/>Technique</strong><ul>{exercise.cues.map(cue => <li key={cue}>{cue}</li>)}</ul></div>
-        {planned.suggestion && <p>{planned.suggestion}</p>}
-        {planned.suggestedLoad != null && <p>Suggested load: <strong>{planned.suggestedLoad} {session.unit}</strong></p>}
+        {exercise.perSide && <p className="mv-note">{exercise.measure === 'seconds' ? 'Hold each side. Record the seconds for one side.' : 'Work both sides. Record the reps you finish on each side.'}</p>}
+        <details className="mv-technique" open={setCount === 0}>
+          <summary><span>How to do it</span><ChevronDown aria-hidden/></summary>
+          <ol>{exercise.cues.map(cue => <li key={cue}>{cue}</li>)}</ol>
+        </details>
+        {planned.suggestion && <p className="mv-note mv-note--coach">{planned.suggestion}</p>}
+        {planned.suggestedLoad != null && <p className="mv-note">Suggested load: <strong>{planned.suggestedLoad} {session.unit}</strong></p>}
         <SetForm key={session.id + ':' + session.exerciseIndex + ':' + setCount} session={session} busy={busy} change={change}/>
-        <Button type="button" variant="ghost" disabled={busy} onClick={()=>change(skipMovement(session))}>Skip this movement</Button>
-        {availableSubstitutions(session).length > 0 && <label>Swap this exercise<select aria-label="Swap this exercise" value="" onChange={e => {if (e.target.value) change(substitute(session,e.target.value));}}>
-          <option value="">Choose an alternative</option>{availableSubstitutions(session).map(id => <option key={id} value={id}>{exerciseCatalog[id].name}</option>)}
-        </select></label>}
+        <div className="mv-side-actions">
+          {swaps.length > 0 && <label className="mv-swap"><Repeat2 aria-hidden/><span className="sr-only">Swap this exercise</span><select aria-label="Swap this exercise" value="" onChange={e => {if (e.target.value) change(substitute(session,e.target.value));}}>
+            <option value="">Swap exercise…</option>{swaps.map(id => <option key={id} value={id}>{exerciseCatalog[id].name}</option>)}
+          </select></label>}
+          <Button type="button" variant="ghost" disabled={busy} onClick={()=>change(skipMovement(session))}><SkipForward aria-hidden/>Skip this movement</Button>
+        </div>
       </>}
     </article>
-    {confirmEnd ? <div className="mv-panel mv-flow"><h3>Finish this session early?</h3><p>Your logged sets will stay in your history.</p><div className="mv-actions"><Button disabled={busy} onClick={() => change(finishPartial(session))}>Save partial workout</Button><Button variant="outline" onClick={() => setConfirmEnd(false)}>Keep training</Button></div></div> :
-      <Button className="mv-finish" variant="ghost" onClick={() => setConfirmEnd(true)}>Finish early</Button>}
+    {confirmEnd ? <div className="mv-panel mv-flow mv-confirm" role="group" aria-label="Finish early"><h3>Finish this session early?</h3><p>Your logged sets will stay in your history.</p><div className="mv-actions"><Button disabled={busy} onClick={() => change(finishPartial(session))}>Save partial workout</Button><Button variant="outline" onClick={() => setConfirmEnd(false)}>Keep training</Button></div></div> :
+      <Button className="mv-finish" variant="ghost" onClick={() => setConfirmEnd(true)}><Flag aria-hidden/>Finish early</Button>}
   </div>;
 }
+
+const efforts: { value: MoveEffort; label: string; hint: string }[] = [
+  { value: 'easy', label: 'Easy', hint: 'Plenty left' },
+  { value: 'moderate', label: 'Moderate', hint: 'A couple left' },
+  { value: 'hard', label: 'Hard', hint: 'Near my limit' },
+];
 
 function SetForm({session, busy, change}: Props) {
   const step = session.plan[session.exerciseIndex];
   const exercise = exerciseCatalog[step.exerciseId];
   const timed = exercise.measure === 'seconds';
+  const max = timed ? 600 : 100;
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<'manual'|'camera'>('manual');
   const [load, setLoad] = useState('');
-  const [effort, setEffort] = useState<'easy'|'moderate'|'hard'>('moderate');
+  const [effort, setEffort] = useState<MoveEffort>('moderate');
   const [pain, setPain] = useState(false);
   const [error, setError] = useState('');
+  const bump = (delta: number) => {
+    const current = Number(amount);
+    const base = amount === '' || !Number.isFinite(current) ? step.target - (delta > 0 ? delta : 0) : current;
+    setAmount(String(Math.min(max, Math.max(1, base + delta))));
+    setMethod('manual');
+  };
   function submit(event: FormEvent) {
     event.preventDefault();
     try {
@@ -71,39 +136,100 @@ function SetForm({session, busy, change}: Props) {
       change(logSet(session,{amount:entered,load:weight,unit:session.unit,effort,pain,method}));
     } catch (err) { setError(err instanceof Error ? err.message : 'Check this set.'); }
   }
+  const label = (timed ? 'Seconds' : 'Reps') + ' completed' + (exercise.perSide ? ' per side' : '');
   return <>{AutoCount && step.exerciseId === 'bodyweight-squat' && <Suspense fallback={null}>
     <AutoCount exerciseId={step.exerciseId} onConfirm={count => {setAmount(String(count)); setMethod('camera');}}/>
-  </Suspense>}<form className="mv-flow" onSubmit={submit}>
+  </Suspense>}<form className="mv-flow mv-setform" onSubmit={submit}>
     {timed && session.timer && <MoveRestTimer label="Hold" actionLabel="Use elapsed time" timer={session.timer} onChange={t => change(setTimer(session,t))} onNextSet={() => {
       const timer = session.timer!;
       const elapsed = Math.floor((timer.durationMs - restRemainingMs(timer,Date.now())) / (exercise.perSide ? 2000 : 1000));
       setAmount(elapsed > 0 ? String(elapsed) : '');
       change(setTimer(session,{state:'paused',durationMs:timer.durationMs,remainingMs:restRemainingMs(timer,Date.now())}));
     }} />}
-    <div className="mv-fields">
-      <label>{timed ? 'Seconds' : 'Reps'} completed{exercise.perSide ? ' per side' : ''}<input type="number" min="1" step="1" required inputMode="numeric" value={amount} onChange={e => setAmount(e.target.value)}/></label>
-      {exercise.usesLoad && <label>Load ({session.unit}, optional)<input type="number" min="0" step="any" inputMode="decimal" value={load} onChange={e => setLoad(e.target.value)} /></label>}
-      <label>Effort<select value={effort} onChange={e => setEffort(e.target.value as typeof effort)}><option value="easy">Easy</option><option value="moderate">Moderate</option><option value="hard">Hard</option></select></label>
+    <div className="mv-stepper">
+      <label htmlFor={'mv-amount-' + session.id}>{label}</label>
+      <div className="mv-stepper__row">
+        <button type="button" className="mv-stepper__btn" aria-label={'One fewer ' + exercise.measure.replace(/s$/, '')} disabled={busy} onClick={() => bump(-1)}><Minus aria-hidden/></button>
+        <input id={'mv-amount-' + session.id} className="mv-stepper__value" type="number" min="1" max={max} step="1" required inputMode="numeric"
+          placeholder={String(step.target)} value={amount} onChange={e => {setAmount(e.target.value); setMethod('manual');}}/>
+        <button type="button" className="mv-stepper__btn" aria-label={'One more ' + exercise.measure.replace(/s$/, '')} disabled={busy} onClick={() => bump(1)}><Plus aria-hidden/></button>
+      </div>
+      {amount !== String(step.target) && <button type="button" className="mv-hit" onClick={() => {setAmount(String(step.target)); setMethod('manual');}}>
+        <Target aria-hidden/>I hit the target · {step.target}</button>}
+      {method === 'camera' && <small className="mv-soft">Counted with Auto Count. Adjust it if it looks off.</small>}
     </div>
-    <label className="mv-choice"><input type="checkbox" checked={pain} onChange={e => setPain(e.target.checked)} />I felt pain during this set</label>
+    {exercise.usesLoad && <label className="mv-load">Load ({session.unit}, optional)<input type="number" min="0" step="any" inputMode="decimal" value={load} onChange={e => setLoad(e.target.value)} /></label>}
+    <fieldset className="mv-effort"><legend>Effort</legend><div className="mv-effort__row">
+      {efforts.map(e => <label key={e.value} data-effort={e.value} className="mv-effort__card">
+        <input type="radio" name={'effort-' + session.id} value={e.value} checked={effort === e.value} onChange={() => setEffort(e.value)}/>
+        <span className="mv-effort__bar" aria-hidden="true"><i/><i/><i/></span><b>{e.label}</b><small>{e.hint}</small>
+      </label>)}
+    </div></fieldset>
+    <label className="mv-choice mv-pain" data-on={pain || undefined}><input type="checkbox" checked={pain} onChange={e => setPain(e.target.checked)} />I felt pain during this set</label>
+    {pain && <p className="mv-note mv-note--warn">We will save this set and end the session. If pain continues, check in with a doctor or physio.</p>}
     {error && <p role="alert">{error}</p>}
-    <Button className="mv-session-submit" type="submit" disabled={busy}><Check aria-hidden />{pain ? 'Log set and stop' : 'Log set'}</Button>
+    <div className="mv-dock"><Button className="mv-session-submit" type="submit" disabled={busy}><Check aria-hidden />{pain ? 'Log set and stop' : 'Log set'}</Button></div>
   </form></>;
+}
+
+function useCountUp(target: number, run: boolean) {
+  const [value, setValue] = useState(run ? 0 : target);
+  useEffect(() => {
+    if (!run) { setValue(target); return; }
+    let frame = 0;
+    const started = performance.now();
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - started) / 900);
+      setValue(Math.round(target * (1 - Math.pow(1 - t, 3))));
+      if (t < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [target, run]);
+  return value;
+}
+
+function Stat({ value, label, animate }: { value: number; label: string; animate: boolean }) {
+  const shown = useCountUp(value, animate);
+  return <div className="mv-stat"><b>{shown}</b><span>{label}</span></div>;
 }
 
 export function MoveSummary({ session, change, busy }: Props) {
   const [minutes,setMinutes] = useState(10);
-  return <article className="mv-panel mv-flow mv-summary" data-celebrate={session.status==='completed'}>
-    <div className="mv-kicker"><CheckCheck aria-hidden/>{session.status === 'completed' ? 'Workout complete' : 'Partial workout'}</div>
-    <h2>Workout {session.routine}</h2><p>{session.logs.length} {session.logs.length === 1 ? 'set' : 'sets'} logged · {new Date(session.startedAt).toLocaleDateString()}{session.provenance === 'imported' ? ' · Imported' : ''}</p>
-    <ul className="mv-log">{session.logs.map((log,i) => <li key={i}><span>{exerciseCatalog[log.exerciseId]?.name}</span><strong>{log.amount} {log.measure}{exerciseCatalog[log.exerciseId]?.perSide ? ' / side' : ''}{log.load != null ? ' · ' + log.load + ' ' + log.unit : ''}</strong></li>)}</ul>
+  const complete = session.status === 'completed';
+  const [fresh] = useState(() => complete && Date.now() - session.updatedAt < 60000);
+  const reduce = typeof window !== 'undefined' && (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('reduce-motion'));
+  const animate = fresh && !reduce;
+  const movements = new Set(session.logs.map(l => l.exerciseId)).size;
+  const reps = session.logs.filter(l => l.measure === 'reps').reduce((n, l) => n + l.amount * (exerciseCatalog[l.exerciseId]?.perSide ? 2 : 1), 0);
+  const lastAt = session.logs.at(-1)?.at ?? session.startedAt;
+  const activeMinutes = Math.max(1, Math.round((lastAt - session.startedAt) / 60000));
+  const grouped = session.logs.reduce<{ id: string; logs: typeof session.logs }[]>((acc, log) => {
+    const last = acc.at(-1);
+    if (last && last.id === log.exerciseId) last.logs.push(log); else acc.push({ id: log.exerciseId, logs: [log] });
+    return acc;
+  }, []);
+  return <article className="mv-panel mv-flow mv-summary" data-celebrate={complete} data-fresh={fresh || undefined}>
+    {complete && <div className="mv-confetti" aria-hidden="true">{Array.from({length:18},(_,i)=><i key={i} style={{'--i':i} as CSSProperties}/>)}</div>}
+    <div className="mv-medal" aria-hidden="true">{complete ? <CheckCheck/> : <Flag/>}</div>
+    <div className="mv-kicker mv-kicker--center">{complete ? 'Workout complete' : 'Partial workout'}</div>
+    <h2 className="mv-center">{complete ? 'That’s another planned session done.' : 'Every logged set still counts.'}</h2>
+    <p className="mv-center mv-soft">Workout {session.routine} · {new Date(session.startedAt).toLocaleDateString()}{session.provenance === 'imported' ? ' · Imported' : ''}</p>
+    {session.logs.length > 0 && <div className="mv-stats">
+      <Stat value={session.logs.length} label={session.logs.length === 1 ? 'set' : 'sets'} animate={animate}/>
+      <Stat value={movements} label={movements === 1 ? 'movement' : 'movements'} animate={animate}/>
+      {reps > 0 ? <Stat value={reps} label="total reps" animate={animate}/> : <Stat value={activeMinutes} label="minutes" animate={animate}/>}
+    </div>}
+    {session.logs.length > 0 && <ul className="mv-log">{grouped.map((group, gi) => <li key={gi}><span>{exerciseCatalog[group.id]?.name}</span>
+      <span className="mv-log__sets">{group.logs.map((log, i) => <strong key={i} data-effort={log.effort}>{log.amount} {log.measure}{exerciseCatalog[log.exerciseId]?.perSide ? ' / side' : ''}{log.load != null ? ' · ' + log.load + ' ' + log.unit : ''}</strong>)}</span></li>)}</ul>}
     {session.logs.length === 0 && <p>You ended this session before logging a set.</p>}
     {session.provenance === 'imported' && session.cardio && <p>Cardio: {Math.floor(session.cardio.seconds / 60)}m {session.cardio.seconds % 60}s</p>}
-    {session.status === 'completed' && session.provenance !== 'imported' && <section className="mv-flow">
+    {complete && session.provenance !== 'imported' && <section className="mv-flow mv-cardio">
       <h3>Optional cardio</h3>
       {session.cardio?.timer ? <MoveRestTimer label="Cardio" actionLabel="Finish cardio" timer={session.cardio.timer} onChange={() => change(toggleCardio(session))} onNextSet={() => change(finishCardio(session))}/> :
         session.cardio ? <p>{Math.floor(session.cardio.seconds / 60)}m {session.cardio.seconds % 60}s logged</p> :
-          <div className="mv-actions"><label>Minutes<select value={minutes} onChange={e => setMinutes(Number(e.target.value))}>{[5,10,15,20].map(n => <option key={n}>{n}</option>)}</select></label><Button variant="outline" disabled={busy} onClick={() => change(startCardio(session,minutes))}>Start cardio</Button></div>}
+          <div className="mv-actions"><div className="mv-seg" role="radiogroup" aria-label="Cardio minutes">{[5,10,15,20].map(n => <label key={n}><input type="radio" name={'cardio-' + session.id} checked={minutes === n} onChange={() => setMinutes(n)}/>{n} min</label>)}</div>
+            <Button variant="outline" disabled={busy} onClick={() => change(startCardio(session,minutes))}>Start cardio</Button></div>}
     </section>}
   </article>;
 }

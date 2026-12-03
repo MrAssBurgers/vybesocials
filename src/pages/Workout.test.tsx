@@ -102,8 +102,8 @@ describe('manual workout route', { timeout: 20000 }, () => {
     await user.click(screen.getByRole('link', {name: 'VYBE MOVE'}));
     expect(heading('VYBE MOVE')).toBeVisible();
     await openSetup(user);
-    await select(user, /how do you feel/i, 'lighter');
-    await select(user, /available time/i, '15');
+    await user.click(screen.getByRole('radio', {name: /lighter day/i}));
+    await user.click(within(screen.getByRole('radiogroup', {name: 'Available time'})).getByRole('radio', {name: '15 min'}));
     await click(user, 'Start warmup');
     expect(heading('Warmup')).toBeVisible();
     expect(currentWorkout()).toMatchObject({ phase: 'warmup', readiness: 'lighter', availableMinutes: 15 });
@@ -149,7 +149,7 @@ describe('manual workout route', { timeout: 20000 }, () => {
     await click(user, 'Begin exercises');
     expect(heading('Leg press')).toBeVisible();
     await user.type(screen.getByRole('spinbutton', {name: /load.*kg/i}), '15');
-    await select(user, /^effort$/i, 'hard');
+    await user.click(within(screen.getByRole('group', {name: 'Effort'})).getByRole('radio', {name: /hard/i}));
     await logReps(user, 8);
     expect(currentWorkout()?.logs[0]).toMatchObject({ amount: 8, load: 15, unit: 'kg', effort: 'hard' });
     expect(currentWorkout()?.timer?.durationMs).toBe(120000);

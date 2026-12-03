@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { restRemainingMs } from './restTimer';
 import {
-  availableSubstitutions, beginSets, convertMoveLoad, createSession, exerciseCatalog, finishCardio,
+  availableSubstitutions, beginSets, extendRest, MAX_REST_MS, convertMoveLoad, createSession, exerciseCatalog, finishCardio,
   finishPartial, isMoveSession, logSet, moveRoutines, nextAfterRest, setTimer, startCardio, substitute,
   toggleCardio, toggleTimer, type CreateMoveSessionOptions, type MoveSession, type MoveSetInput,
 } from './moveWorkout';
@@ -223,5 +223,36 @@ describe('persisted checkpoint decoding', () => {
       { ...rest, plan: [{ ...rest.plan[0], exerciseId: 'constructor' }] },
     ];
     for (const value of malformed) expect(isMoveSession(value)).toBe(false);
+  });
+});
+
+describe('extendRest', () => {
+  function resting() {
+    const started = beginSets(workout(), start);
+    return logSet(started, { amount: started.plan[0].target, effort: 'moderate' }, start + 1000);
+  }
+  it('adds time to a running rest without moving the remaining countdown backwards', () => {
+    const rest = resting();
+    expect(rest.phase).toBe('rest');
+    const before = restRemainingMs(rest.timer!, start + 5000);
+    const longer = extendRest(rest, 15000, start + 5000);
+    expect(longer.timer!.durationMs).toBe(rest.timer!.durationMs + 15000);
+    expect(restRemainingMs(longer.timer!, start + 5000)).toBe(before + 15000);
+    expect(isMoveSession(longer)).toBe(true);
+  });
+  it('keeps a paused rest paused and adds to its remainder', () => {
+    const rest = resting();
+    const paused = toggleTimer(rest, start + 3000);
+    const longer = extendRest(paused, 15000, start + 60000);
+    expect(longer.timer).toMatchObject({ state: 'paused', remainingMs: (paused.timer as {remainingMs:number}).remainingMs + 15000 });
+  });
+  it('caps rest at ten minutes and ignores finished rests and other phases', () => {
+    let rest = resting();
+    for (let i = 0; i < 60; i++) rest = extendRest(rest, 15000, start + 2000);
+    expect(rest.timer!.durationMs).toBe(MAX_REST_MS);
+    const finished = resting();
+    expect(extendRest(finished, 15000, finished.timer!.state === 'running' ? finished.timer!.endsAtMs + 1 : start)).toBe(finished);
+    const exercising = beginSets(workout(), start);
+    expect(extendRest(exercising, 15000, start)).toBe(exercising);
   });
 });

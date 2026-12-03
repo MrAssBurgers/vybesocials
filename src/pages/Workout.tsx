@@ -11,7 +11,9 @@ import { moveCall,defaultSettings,type ScoreSummary } from '@/features/move/move
 import { useMoveAwards } from '@/features/move/useMoveAwards';
 import { MoveAudioProvider } from '@/features/move/MoveAudio';
 import { MoveReceipt } from '@/features/move/MoveReceipt';
-import { Activity, ArrowLeft, ArrowRight, CheckCheck, CirclePause, Clock3, Dumbbell, History } from 'lucide-react';
+import { Activity, ArrowLeft, ArrowRight, CheckCheck, CirclePause, Clock3, Dumbbell, History, Medal, Zap } from 'lucide-react';
+import { ExerciseThumb } from '@/features/move/ExerciseMotion';
+import { moveRoutines, exerciseCatalog } from '@/features/move/moveWorkout';
 import { AreaSwitch } from '@/components/home/VybeAreas';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/auth';
@@ -23,6 +25,7 @@ import { MoveWeek } from '@/features/move/MoveWeek';
 import { MoveImport } from '@/features/move/MoveImport';
 import '@/features/move/move-workout.css';
 import '@/features/move/move-motion.css';
+import '@/features/move/move-redesign.css';
 import { calculateAgeFromDateOfBirth } from '@/lib/adPrivacy';
 import { getDocument } from '@/lib/firebase/firestoreDb';
 
@@ -137,7 +140,10 @@ export function MoveWorkspace({uid, profileId}: {uid: string; profileId: string}
     <div className="mv-wrap">
       {setup || selected ? <button type="button" className="mv-back" onClick={dashboard}><ArrowLeft aria-hidden/>Workout dashboard</button> :
         <AreaSwitch />}
-      <header className="mv-title"><div className="mv-brand"><Activity aria-hidden/><span>{setup || selected ? 'VYBE MOVE' : 'Training'}</span></div><h1 ref={title} tabIndex={-1}>{heading}</h1></header>
+      <header className="mv-title"><div className="mv-title__row"><div className="mv-brand"><Activity aria-hidden/><span>{setup || selected ? 'VYBE MOVE' : 'Training'}</span></div>
+        {summary?.visible && summary.points != null && !setup && !selected && <button type="button" className="mv-score-chip" onClick={()=>setTab('Progress')} aria-label={'Move Score ' + summary.points + ', fitness level ' + (summary.level ?? 1) + '. Open progress'}>
+          <Medal aria-hidden/><b>{summary.points}</b><span>Lv {summary.level ?? 1}</span></button>}</div>
+        <h1 ref={title} tabIndex={-1}>{heading}</h1></header>
       {(!journal.ready && !journal.entries.length) ? <p role="status">Loading workouts…</p> : <>
         {!setup&&!selected&&<nav className="mv-tabs" aria-label="Fitness dashboard">{['Today','My plan','Progress','GymBro','Coach','You'].map(name=><button key={name} aria-pressed={name===tab} onClick={()=>setTab(name)}>{name}</button>)}</nav>}
         {setup ? <MoveSetup entries={journal.entries} preset={preset} onStart={save} onCancel={dashboard} busy={busy} youth={youth}/> :
@@ -149,12 +155,16 @@ export function MoveWorkspace({uid, profileId}: {uid: string; profileId: string}
           tab==='Progress'?<div className="mv-flow mv-tab-pane"><ScoreCard summary={target&&target!==profileId?otherScore:summary}/>
             <MoveMilestones entries={journal.entries}/><MoveRankings owner={owner}/></div>:
             <div className="mv-dashboard">
-              <section className="mv-hero">
+              <section className="mv-hero" data-active={!!active || undefined}>
                 <div className="mv-lanes" aria-hidden="true"><i/><i/><i/><i/></div>
                 <div className="mv-kicker"><Dumbbell aria-hidden/>{active ? 'In progress' : 'Guided strength'}</div>
                 <h2>{active ? 'Pick up where you left off.' : 'Your next workout.'}</h2>
                 <p>{active ? 'Workout ' + active.routine + ' · ' + formatSetCount(active.logs.length) + ' logged' : 'Choose a strength session that fits your time and equipment.'}</p>
-                <Button size="lg" onClick={() => { if (active) openEntry(active.id); else {setRoom(null);setPreset(undefined);setSetup(true);} }}>{active ? 'Resume workout' : 'Start a workout'}<ArrowRight aria-hidden/></Button>
+                {(() => { const r = active ? active.routine : (journal.entries[0]?.routine === 'A' ? 'B' : 'A'); const ids = active ? active.plan.map(p => p.exerciseId) : moveRoutines[r]; return <div className="mv-hero__plan" role="group" aria-label={'Workout ' + r + ' movements'}>
+                  <span className="mv-hero__tag">Workout {r}</span>
+                  <ul>{ids.slice(0,6).map((id, i) => <li key={id} data-done={active ? active.logs.some(l => l.planIndex === i) || undefined : undefined}><ExerciseThumb id={id}/><span>{exerciseCatalog[id]?.name}</span></li>)}</ul></div>; })()}
+                {active && <div className="mv-hero__meter" aria-hidden="true"><i style={{width: 100 * active.logs.length / Math.max(1, active.plan.reduce((n, p) => n + p.sets, 0)) + '%'}}/></div>}
+                <Button size="lg" className="mv-cta" onClick={() => { if (active) openEntry(active.id); else {setRoom(null);setPreset(undefined);setSetup(true);} }}>{active ? 'Resume workout' : 'Start a workout'}<ArrowRight aria-hidden/></Button>
               </section>
               <RhythmRing entries={journal.entries}/>
               <section className="mv-panel mv-history">
@@ -173,7 +183,7 @@ export function MoveWorkspace({uid, profileId}: {uid: string; profileId: string}
       {selected&&selected.status!=='active'&&<MovePlanShare owner={owner} plan={{routine:selected.routine,minutes:selected.availableMinutes??30}} session={selected} onStart={openPlan} onBuddy={openBuddy}/>}
       {selected&&selected.status!=='active'&&<MoveReceipt key={selected.id} owner={owner} session={selected} revision={scoreRevision}/>}
       {selected&&room&&<GymBro owner={owner} plan={plan} onTrain={openPlan} session={selected} activeRoom={room} onBind={setRoom} onLeave={()=>bindRoom(selected.id,null)}/>}
-      {selected&&awards.notice&&<div className="mv-feedback" key={awards.notice} role="status">{awards.notice}{awards.retry&&<Button variant="outline" onClick={awards.retry}>Retry XP</Button>}</div>}
+      {selected&&awards.notice&&<div className="mv-feedback" data-xp={awards.notice.startsWith('+') || undefined} key={awards.notice} role="status">{awards.notice.startsWith('+')&&<Zap aria-hidden/>}{awards.notice}{awards.retry&&<Button variant="outline" onClick={awards.retry}>Retry XP</Button>}</div>}
       {socialNotice&&<p role="status">{socialNotice}</p>}
       <div className="mv-sync" role="status"><Clock3 aria-hidden/>{syncLabels[journal.syncState]}</div>
       {(writeError || journal.error) && <div className="mv-panel mv-flow" role="alert"><p>{writeError || journal.error}</p><Button variant="outline" onClick={() => failed ? save(failed) : journal.retry()}>{failed ? 'Retry save' : 'Retry sync'}</Button></div>}

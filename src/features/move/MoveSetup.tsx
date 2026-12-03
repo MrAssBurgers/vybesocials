@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { Dumbbell } from 'lucide-react';
+import { BatteryMedium, Dumbbell, Eye, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { createSession, exerciseCatalog, type MoveSession } from './moveWorkout';
+import { ExerciseThumb } from './ExerciseMotion';
+import { createSession, exerciseCatalog, moveRoutines, type MoveSession } from './moveWorkout';
 
 type Props = { entries: MoveSession[]; onStart: (session: MoveSession) => void; onCancel: () => void; busy: boolean; youth?: boolean; preset?:{routine:'A'|'B';minutes:number;equipment?:string[];days?:1|2|3;swap?:string} };
 const equipmentChoices = [['bench', 'Bench'], ['dumbbells', 'Dumbbells'], ['leg-press', 'Leg press'], ['lat-pulldown', 'Lat pulldown']];
@@ -36,14 +37,22 @@ export function MoveSetup({ entries, onStart, onCancel, busy, youth, preset }: P
   }
   return <form className="mv-panel mv-flow" onSubmit={(event:FormEvent)=>{event.preventDefault();prepare(false);}} onChangeCapture={()=>setPreview(null)}>
     <h2>Plan your session</h2>
-    <fieldset><legend>Strength routine</legend><div className="mv-pair">
-      {(['A','B'] as const).map(id => <label key={id} className="mv-choice">
-        <input type="radio" name="routine" checked={routine === id} onChange={() => setRoutine(id)} />Workout {id}
+    <fieldset><legend>Strength routine</legend><div className="mv-routines">
+      {(['A','B'] as const).map(id => <label key={id} className="mv-routine">
+        <input type="radio" name="routine" checked={routine === id} onChange={() => setRoutine(id)} />
+        <span className="mv-routine__name">Workout {id}{last?.routine && last.routine !== id && <small>Up next</small>}</span>
+        <span className="mv-routine__strip">{moveRoutines[id].slice(0,4).map(ex => <ExerciseThumb key={ex} id={ex}/>)}</span>
+        <small className="mv-routine__list">{moveRoutines[id].slice(0,3).map(ex => exerciseCatalog[ex]?.name).join(' · ')}…</small>
       </label>)}
     </div></fieldset>
+    <fieldset><legend>How do you feel?</legend><div className="mv-readiness">
+      <label className="mv-ready-card"><input type="radio" name="readiness" value="ready" checked={readiness === 'ready'} onChange={() => setReadiness('ready')}/><Zap aria-hidden/><b>Ready to train</b><small>Full planned session</small></label>
+      <label className="mv-ready-card"><input type="radio" name="readiness" value="lighter" checked={readiness === 'lighter'} onChange={() => setReadiness('lighter')}/><BatteryMedium aria-hidden/><b>I want a lighter day</b><small>Fewer sets, same rest</small></label>
+    </div></fieldset>
+    <fieldset><legend>Available time</legend><div className="mv-seg" role="radiogroup" aria-label="Available time">
+      {[15,30,45,60].map(n => <label key={n}><input type="radio" name="minutes" value={n} checked={minutes === n} onChange={() => setMinutes(n)}/>{n} min</label>)}
+    </div></fieldset>
     <div className="mv-fields">
-      <label>How do you feel?<select value={readiness} onChange={e => setReadiness(e.target.value as typeof readiness)}><option value="ready">Ready to train</option><option value="lighter">I want a lighter day</option></select></label>
-      <label>Available time<select value={minutes} onChange={e => setMinutes(Number(e.target.value))}>{[15,30,45,60].map(n => <option key={n} value={n}>{n} minutes</option>)}</select></label>
       <label>Strength days per week<select value={days} onChange={e => setDays(Number(e.target.value) as 1|2|3)}>{[1,2,3].map(n => <option key={n} value={n}>{n}</option>)}</select></label>
       <label>Experience<select value={experience} onChange={e => setExperience(e.target.value as typeof experience)}><option value="new">Getting started</option><option value="regular">Training regularly</option></select></label>
       <label>Load units<select value={unit} onChange={e => setUnit(e.target.value as typeof unit)}><option value="lb">Pounds (lb)</option><option value="kg">Kilograms (kg)</option></select></label>
@@ -58,11 +67,11 @@ export function MoveSetup({ entries, onStart, onCancel, busy, youth, preset }: P
     <details className="mv-details"><summary>Movements to avoid {restricted.length > 0 && '(' + restricted.length + ')'}</summary>
       <div className="mv-chips">{Object.entries(exerciseCatalog).map(([id, exercise]) => <label key={id} className="mv-choice"><input type="checkbox" checked={restricted.includes(id)} onChange={() => setRestricted(toggle(restricted,id))}/>{exercise.name}</label>)}</div>
     </details>
-    <Button variant="outline" type="button" onClick={()=>prepare(true)}>Preview my session</Button>
+    <Button variant="outline" type="button" onClick={()=>prepare(true)}><Eye aria-hidden/>Preview my session</Button>
     {preview&&<section className="mv-buddy mv-flow" aria-label="Personalized session preview"><h3>Your {minutes}-minute plan</h3>
       <p>Start with a 3-minute warmup. Your {readiness==='lighter'?'lighter day':'session length'}, experience, equipment and movement choices shape this session.</p>
-      <ol className="mv-plan-list">{preview.plan.map(step=>{const ex=exerciseCatalog[step.exerciseId];return <li key={step.exerciseId}><b>{ex.name}</b> · {step.sets} × {step.target} {ex.measure}{ex.perSide?' per side':''}<p>{ex.cues[0]} Rest {step.restSeconds} seconds between sets.</p></li>;})}</ol></section>}
+      <ol className="mv-plan-list">{preview.plan.map(step=>{const ex=exerciseCatalog[step.exerciseId];return <li key={step.exerciseId}><ExerciseThumb id={step.exerciseId}/><div><b>{ex.name}</b> · {step.sets} × {step.target} {ex.measure}{ex.perSide?' per side':''}<p>{ex.cues[0]} Rest {step.restSeconds} seconds between sets.</p></div></li>;})}</ol></section>}
     {error && <p role="alert">{error}</p>}
-    <div className="mv-actions"><Button type="submit" disabled={busy}><Dumbbell aria-hidden />Start warmup</Button><Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button></div>
+    <div className="mv-actions mv-dock"><Button className="mv-go" type="submit" disabled={busy}><Dumbbell aria-hidden />Start warmup</Button><Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button></div>
   </form>;
 }

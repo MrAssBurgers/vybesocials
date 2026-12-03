@@ -1,4 +1,5 @@
-import { useEffect, useReducer, useRef } from 'react';
+import { useEffect, useReducer, useRef, type ReactNode } from 'react';
+import { Pause, Play, Plus, SkipForward } from 'lucide-react';
 import { useTimerTone } from './MoveAudio';
 import { Button } from '@/components/ui/button';
 import { restRemainingMs, type RestTimerCheckpoint } from './restTimer';
@@ -12,9 +13,14 @@ type Props = {
   onNextSet: () => void;
   label?: string;
   actionLabel?: string;
+  /** Optional preview of what comes after this timer. */
+  upNext?: ReactNode;
+  /** Adds 15 seconds. Only rest timers offer it; holds and cardio keep their target. */
+  onExtend?: () => void;
 };
+const MAX_MS = 10 * 60000;
 
-export function MoveRestTimer({ timer, onChange, onNextSet, label = 'Rest', actionLabel = 'Next set' }: Props) {
+export function MoveRestTimer({ timer, onChange, onNextSet, label = 'Rest', actionLabel = 'Next set', upNext, onExtend }: Props) {
   const [, refresh] = useReducer((tick: number) => tick + 1, 0);
   const remainingMs = restRemainingMs(timer, Date.now());
   const seconds = Math.ceil(remainingMs / 1000);
@@ -63,23 +69,40 @@ export function MoveRestTimer({ timer, onChange, onNextSet, label = 'Rest', acti
     }
   }
 
+  const share = timer.durationMs ? remainingMs / timer.durationMs : 0;
+  const phase = seconds === 0 ? 'done' : timer.state === 'paused' ? 'paused' : seconds <= 5 ? 'final' : 'running';
   return (
-    <section className="move-rest" aria-label={label + ' timer'}>
+    <section className="move-rest" data-phase={phase} aria-label={label + ' timer'}>
       <p className="text-sm font-medium" role="status">{status}</p>
       <div className="move-rest__dial">
+        <span className="move-rest__halo" aria-hidden="true" />
         <svg viewBox="0 0 120 120" fill="none" aria-hidden="true" focusable="false">
-          <circle className="move-rest__track" cx="60" cy="60" r="54" />
-          <circle className="move-rest__arc" cx="60" cy="60" r="54" pathLength="100"
-            strokeDasharray="100" strokeDashoffset={100 * (1 - remainingMs / timer.durationMs)}
+          <defs>
+            <linearGradient id="move-rest-grad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="var(--mv-lime, #c6f432)" />
+              <stop offset="1" stopColor="var(--mv-cyan, #22e3f0)" />
+            </linearGradient>
+          </defs>
+          <circle className="move-rest__track" cx="60" cy="60" r="52" />
+          <circle className="move-rest__arc" cx="60" cy="60" r="52" pathLength="100" stroke="url(#move-rest-grad)"
+            strokeDasharray="100" strokeDashoffset={100 * (1 - share)}
             transform="rotate(-90 60 60)" />
         </svg>
-        <span role="timer" aria-label={label + ' remaining'} className="move-rest__time">{clock}</span>
+        <span className="move-rest__center">
+          <span role="timer" aria-label={label + ' remaining'} className="move-rest__time" key={phase === 'final' ? seconds : 'steady'}>{clock}</span>
+          <small aria-hidden="true">{phase === 'done' ? 'Ready' : phase === 'paused' ? 'Paused' : label}</small>
+        </span>
       </div>
+      {upNext && <div className="move-rest__next">{upNext}</div>}
       <div className="move-rest__actions">
-        <Button type="button" variant="outline" disabled={seconds === 0} onClick={togglePause}>
+        <Button type="button" variant="outline" className="move-rest__ghost" disabled={seconds === 0} onClick={togglePause}>
+          {timer.state === 'paused' ? <Play aria-hidden /> : <Pause aria-hidden />}
           {(timer.state === 'paused' ? 'Resume ' : 'Pause ') + label.toLowerCase()}
         </Button>
-        <Button type="button" onClick={onNextSet}>{actionLabel}</Button>
+        {onExtend && <Button type="button" variant="outline" className="move-rest__ghost" disabled={seconds === 0 || timer.durationMs >= MAX_MS} onClick={onExtend} aria-label="Add 15 seconds">
+          <Plus aria-hidden />15 s
+        </Button>}
+        <Button type="button" className="move-rest__go" onClick={onNextSet}>{actionLabel}<SkipForward aria-hidden /></Button>
       </div>
     </section>
   );

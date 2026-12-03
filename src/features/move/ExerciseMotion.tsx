@@ -37,26 +37,50 @@ const demos: Record<string,Demo> = {
 };
 demos['dumbbell-romanian-deadlift'] = demos['bodyweight-hip-hinge'];
 
-function Figure({demo,finish=false,animate=false}: {demo:Demo; finish?:boolean; animate?:boolean}) {
-  const path = (pose:Pose) => {
+let figureSeq = 0;
+function Figure({demo,finish=false,animate=false,ghost=false}: {demo:Demo; finish?:boolean; animate?:boolean; ghost?:boolean}) {
+  const [gid] = useState(() => 'mvfig' + (++figureSeq));
+  const limbs = (pose:Pose) => {
     const [head,shoulder,hip,knee,foot,elbow,hand] = pose;
-    return 'M'+head+' L'+shoulder+' L'+hip+' L'+knee+' L'+foot+' l-6,1 M'+shoulder+' L'+elbow+' L'+hand;
+    return {body:'M'+shoulder+' L'+hip, leg:'M'+hip+' L'+knee+' L'+foot+' l-6,1', arm:'M'+shoulder+' L'+elbow+' L'+hand, neck:'M'+head+' L'+shoulder};
   };
   const pose = finish ? demo.finish : demo.start;
+  const a = limbs(demo.start), b = limbs(demo.finish), now = limbs(pose);
   const motion = (attributeName:string,start:string|number,end:string|number) =>
-    animate ? <animate attributeName={attributeName} values={[start,start,end,end,start].join(';')} keyTimes="0;0.12;0.5;0.68;1" dur="3.2s" repeatCount="indefinite"/> : null;
+    animate ? <animate attributeName={attributeName} values={[start,start,end,end,start].join(';')} keyTimes="0;0.12;0.5;0.68;1" calcMode="spline" keySplines="0 0 1 1;.45 0 .25 1;0 0 1 1;.45 0 .25 1" dur="3.2s" repeatCount="indefinite"/> : null;
+  const joint = (i:number,r:number) => <circle className="mv-fig-joint" cx={pose[i][0]} cy={pose[i][1]} r={r}>
+    {motion('cx',demo.start[i][0],demo.finish[i][0])}{motion('cy',demo.start[i][1],demo.finish[i][1])}</circle>;
   return <svg viewBox="0 0 128 100" aria-hidden="true" className="mv-figure" fill="none" strokeLinecap="round" strokeLinejoin="round">
-    <path d={floor} stroke="#73816e" strokeWidth="1.5"/>
-    {demo.apparatus && <path d={demo.apparatus} stroke="#8aa092" strokeWidth="3"/>}
-    <path d={path(pose)} stroke="#d7f69a" strokeWidth="6">{motion('d',path(demo.start),path(demo.finish))}</path>
-    <circle cx={pose[0][0]} cy={pose[0][1]} r="7" fill="#f4f6ed">
+    <defs>
+      <linearGradient id={gid} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="var(--mv-lime, #c6f432)"/><stop offset="1" stopColor="var(--mv-cyan, #22e3f0)"/></linearGradient>
+      <radialGradient id={gid+'s'}><stop offset="0" stopColor="#000" stopOpacity=".45"/><stop offset="1" stopColor="#000" stopOpacity="0"/></radialGradient>
+    </defs>
+    <path className="mv-fig-floor" d={floor}/>
+    <ellipse cx={pose[2][0]} cy="92" rx="26" ry="3.2" fill={'url(#'+gid+'s)'}>{motion('cx',demo.start[2][0],demo.finish[2][0])}</ellipse>
+    {demo.apparatus && <path className="mv-fig-gear" d={demo.apparatus}/>}
+    {ghost && !demo.hold && <g className="mv-fig-ghost"><path d={limbs(demo.finish).leg}/><path d={limbs(demo.finish).body}/><path d={limbs(demo.finish).arm}/></g>}
+    <g stroke={'url(#'+gid+')'} className="mv-fig-body">
+      <path d={now.leg} strokeWidth="6.5">{motion('d',a.leg,b.leg)}</path>
+      <path d={now.body} strokeWidth="7.5">{motion('d',a.body,b.body)}</path>
+      <path d={now.neck} strokeWidth="5">{motion('d',a.neck,b.neck)}</path>
+      <path d={now.arm} strokeWidth="5.5">{motion('d',a.arm,b.arm)}</path>
+    </g>
+    {joint(2,2.6)}{joint(3,2.2)}{joint(5,2)}
+    <circle className="mv-fig-head" cx={pose[0][0]} cy={pose[0][1]} r="7">
       {motion('cx',demo.start[0][0],demo.finish[0][0])}{motion('cy',demo.start[0][1],demo.finish[0][1])}
     </circle>
   </svg>;
 }
 
-export function ExerciseMotion({id}:{id:string}) {
-  const [paused,setPaused] = useState(false);
+/** Small looping preview used in plan strips. Static when motion is reduced. */
+export function ExerciseThumb({id}:{id:string}) {
+  const reduce = useReducedMotion();
+  const demo = demos[id];
+  if (!demo) return null;
+  return <span className="mv-thumb" aria-hidden="true"><Figure demo={demo} animate={!reduce && !demo.hold} finish={!!demo.hold}/></span>;
+}
+
+export function useReducedMotion() {
   const [reduce,setReduce] = useState(true);
   useEffect(() => {
     const query = window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -68,6 +92,12 @@ export function ExerciseMotion({id}:{id:string}) {
     observer.observe(document.body,{attributes:true,attributeFilter:['class']});
     return () => { query?.removeEventListener('change',sync); observer.disconnect(); };
   },[]);
+  return reduce;
+}
+
+export function ExerciseMotion({id}:{id:string}) {
+  const [paused,setPaused] = useState(false);
+  const reduce = useReducedMotion();
   const demo = demos[id];
   if (!demo) return null;
   const still = reduce || paused || demo.hold;
@@ -75,7 +105,7 @@ export function ExerciseMotion({id}:{id:string}) {
     <div className="mv-frames">{still ? <>
       <div><Figure demo={demo}/><span>{demo.hold ? 'Position' : 'Start'}</span></div>
       {(!demo.hold || demo.start !== demo.finish && id.includes('side-plank')) && <div><Figure demo={demo} finish/><span>{demo.hold ? 'Hold' : 'Finish'}</span></div>}
-    </> : <div><Figure demo={demo} animate/></div>}</div>
+    </> : <div><Figure demo={demo} animate ghost/><span className="mv-tempo" aria-hidden="true"><i/></span></div>}</div>
     {!reduce && !demo.hold && <button type="button" aria-pressed={paused} onClick={() => setPaused(value=>!value)}>{paused ? <Play aria-hidden/> : <Pause aria-hidden/>}{paused ? 'Play demo' : 'Pause demo'}</button>}
   </figure>;
 }

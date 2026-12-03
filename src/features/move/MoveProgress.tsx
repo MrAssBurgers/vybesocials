@@ -74,7 +74,13 @@ export function FitnessSettings({owner,settings,onSave}:{owner:MoveOwner;setting
     <label className="mv-choice"><input type="checkbox" checked={draft.celebrations} onChange={e=>setDraft({...draft,celebrations:e.target.checked})}/>Workout celebrations</label>
     <Button disabled={busy} onClick={save}>Save fitness settings</Button><p role="status">{status}</p></section>;
 }
+const XP_PER_LEVEL = 72; // Mirrors the level formula in functions/src/moveScores.ts.
 export function ScoreCard({summary}:{summary:ScoreSummary|null}) {
-  return <section className="mv-panel mv-score"><Medal aria-hidden/><div><h2>Move Score</h2>
-    {summary?.visible?<p><strong>{summary.points}</strong> points · Fitness level {summary.level}</p>:<p>Score unavailable</p>}</div></section>;
+  const points = summary?.points ?? 0, level = summary?.level ?? 1;
+  const into = points - (level - 1) * XP_PER_LEVEL;
+  const showBar = !!summary?.visible && into >= 0 && into < XP_PER_LEVEL;
+  return <section className="mv-panel mv-score"><span className="mv-score__badge" aria-hidden="true"><Medal/><b>{summary?.visible ? level : '–'}</b></span><div className="mv-score__body"><h2>Move Score</h2>
+    {summary?.visible?<p><strong>{summary.points}</strong> points · Fitness level {summary.level}</p>:<p>Score unavailable</p>}
+    {showBar && <><div className="mv-xpbar" role="progressbar" aria-label={'Progress to fitness level ' + (level + 1)} aria-valuemin={0} aria-valuemax={XP_PER_LEVEL} aria-valuenow={into}><i style={{width: (100 * into / XP_PER_LEVEL) + '%'}}/></div>
+      <small>{XP_PER_LEVEL - into} XP to level {level + 1}</small></>}</div></section>;
 }
