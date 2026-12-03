@@ -29,6 +29,7 @@ import '@/features/move/move-motion.css';
 import '@/features/move/move-redesign.css';
 import { calculateAgeFromDateOfBirth } from '@/lib/adPrivacy';
 import { getDocument } from '@/lib/firebase/firestoreDb';
+import { BetaBadge } from '@/components/ui/beta-badge';
 
 const formatSetCount = (n: number) => n + (n === 1 ? ' set' : ' sets');
 const dashboardTabs: Array<[string, LucideIcon]> = [['Today', Sun], ['My plan', ClipboardList], ['Progress', TrendingUp], ['GymBro', Users], ['Coach', Sparkles], ['You', UserRound]];
@@ -148,7 +149,7 @@ export function MoveWorkspace({uid, profileId}: {uid: string; profileId: string}
     <div className="mv-wrap">
       {setup || selected ? <button type="button" className="mv-back" onClick={dashboard}><ArrowLeft aria-hidden/>Workout dashboard</button> :
         <AreaSwitch />}
-      <header className="mv-title"><div className="mv-title__row"><div className="mv-brand"><Activity aria-hidden/><span>{setup || selected ? 'VYBE MOVE' : 'Training'}</span></div>
+      <header className="mv-title"><div className="mv-title__row"><div className="mv-brand"><Activity aria-hidden/><span>{setup || selected ? 'VYBE MOVE' : 'Training'}</span><BetaBadge /></div>
         {summary?.visible && summary.points != null && !setup && !selected && <button type="button" className="mv-score-chip" onClick={()=>setTab('Progress')} aria-label={'Move Score ' + summary.points + ', fitness level ' + (summary.level ?? 1) + '. Open progress'}>
           <Medal aria-hidden/><b>{summary.points}</b><span>Lv {summary.level ?? 1}</span></button>}</div>
         <h1 ref={title} tabIndex={-1}>{heading}</h1></header>

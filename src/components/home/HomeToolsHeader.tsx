@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Compass, Dna, Dumbbell, LayoutGrid, MoreHorizontal, ShoppingBag, Users, Wallet, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { BetaBadge } from '@/components/ui/beta-badge';
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { openFriendLink } from '@/lib/friendLinkUi';
@@ -49,7 +50,7 @@ export function HomeToolsHeader({ onCustomize, children, showFitness = false }: 
               <nav aria-label="VYBE tools" className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 9rem), 1fr))' }}>
                 {tools.filter(tool => tool.path !== '/workout' || showFitness).map(({ label, path, icon: Icon }) => (
                   <SheetClose asChild key={path}>
-                    <Link to={path} className={toolClass}><Icon className="h-5 w-5 shrink-0 text-primary" aria-hidden /><span>{label}</span></Link>
+                    <Link to={path} className={toolClass}><Icon className="h-5 w-5 shrink-0 text-primary" aria-hidden /><span>{label}</span>{path === '/workout' && <BetaBadge />}</Link>
                   </SheetClose>
                 ))}
                 <SheetClose asChild>

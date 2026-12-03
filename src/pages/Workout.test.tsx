@@ -84,10 +84,10 @@ describe('manual workout route', { timeout: 20000 }, () => {
   it('switches between Social and Fitness and keeps the switch off the workout setup screen', async () => {
     const user = userEvent.setup();
     render(router('/home'));
-    const area = (name: string) => within(screen.getByRole('navigation', { name: 'VYBE areas' })).getByRole('link', { name });
+    const area = (name: string | RegExp) => within(screen.getByRole('navigation', { name: 'VYBE areas' })).getByRole('link', { name });
     expect(area('Social')).toHaveAttribute('aria-current', 'page');
-    await user.click(area('Fitness'));
-    expect(area('Fitness')).toHaveAttribute('aria-current', 'page');
+    await user.click(area(/^Fitness ?\(beta\)$/));
+    expect(area(/^Fitness ?\(beta\)$/)).toHaveAttribute('aria-current', 'page');
     expect(heading('VYBE MOVE')).toBeVisible();
     await openSetup(user);
     expect(screen.queryByRole('navigation', { name: 'VYBE areas' })).toBeNull();
@@ -99,7 +99,7 @@ describe('manual workout route', { timeout: 20000 }, () => {
     const user = userEvent.setup();
     render(router('/home'));
     await click(user, 'Explore tools');
-    await user.click(screen.getByRole('link', {name: 'VYBE MOVE'}));
+    await user.click(screen.getByRole('link', {name: /^VYBE MOVE ?\(beta\)$/}));
     expect(heading('VYBE MOVE')).toBeVisible();
     await openSetup(user);
     await user.click(screen.getByRole('radio', {name: /lighter day/i}));
@@ -194,7 +194,7 @@ describe('manual workout route', { timeout: 20000 }, () => {
     await click(user, 'Pause warmup');
     signedIn('bob', 'alice');
     view.rerender(router());
-    expect(screen.queryByRole('link',{name:'Fitness'})).toBeNull();
+    expect(screen.queryByRole('link',{name:/^Fitness ?\(beta\)$/})).toBeNull();
     expect(screen.queryByText('Warmup paused')).toBeNull();
     expect(journal).not.toHaveBeenCalledWith('bob', 'profile-alice');
     signedIn('bob');
@@ -203,7 +203,7 @@ describe('manual workout route', { timeout: 20000 }, () => {
     expect(journal).not.toHaveBeenCalledWith('bob','profile-bob');
     signedIn('alice');
     view.rerender(router());
-    await user.click(screen.getByRole('link',{name:'Fitness'}));
+    await user.click(screen.getByRole('link',{name:/^Fitness ?\(beta\)$/}));
     await click(user, 'Resume workout');
     expect(screen.getByText('Warmup paused')).toBeVisible();
   });

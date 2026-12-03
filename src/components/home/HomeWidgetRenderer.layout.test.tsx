@@ -45,7 +45,7 @@ it('keeps stories and feed adjacent ahead of saved promotional widgets without m
  const before = JSON.stringify(state.widgets); render(<Fixture />);
  const stories = document.querySelector('[data-home-section="stories"]')!;
  expect(screen.getByRole('link', { name: 'Social' })).toHaveAttribute('aria-current', 'page');
- expect(stories.previousElementSibling).toContainElement(screen.getByRole('link', { name: 'Fitness' }));
+ expect(stories.previousElementSibling).toContainElement(screen.getByRole('link', { name: /^Fitness ?\(beta\)$/ }));
  expect(stories.nextElementSibling).toHaveAttribute('data-home-section', 'feed');
  expect(screen.getByText('Compact stories')).toBeVisible();
  expect(screen.getAllByRole('article').filter(article => !article.closest('[style*="display: none"]'))).toHaveLength(1);

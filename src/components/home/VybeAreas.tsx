@@ -1,6 +1,7 @@
 import { Dumbbell, Users } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 import { cn } from '@/lib/utils';
+import { BetaBadge } from '@/components/ui/beta-badge';
 
 const areas = [
   { path: '/home', label: 'Social', detail: 'Feed and stories', icon: Users },
@@ -17,7 +18,7 @@ export function AreaSwitch() {
           'inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold motion-safe:transition-colors motion-safe:duration-200 motion-safe:active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
           isActive ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground',
         )}>
-          <Icon className="size-4 shrink-0" aria-hidden />{label}
+          <Icon className="size-4 shrink-0" aria-hidden />{label}{path === '/workout' && <BetaBadge />}
         </NavLink>
       ))}
     </nav>
@@ -35,7 +36,7 @@ export function StartingAreaPicker({ value, onChange }: { value: AreaPath; onCha
               checked={value === path} onChange={() => onChange(path)} />
             <span className="flex h-full flex-col items-start rounded-2xl border-2 border-border bg-card p-3 motion-safe:transition-all motion-safe:duration-200 motion-safe:peer-checked:-translate-y-0.5 peer-checked:border-primary peer-checked:bg-primary/10 peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2">
               <Icon className="mb-2 size-5 text-primary" aria-hidden />
-              <strong>{label}</strong>
+              <strong className="inline-flex items-center gap-1.5">{label}{path === '/workout' && <BetaBadge />}</strong>
               <span className="text-sm text-muted-foreground">{detail}</span>
             </span>
           </label>

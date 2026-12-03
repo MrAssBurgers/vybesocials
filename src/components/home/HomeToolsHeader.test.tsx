@@ -21,7 +21,7 @@ it('keeps tools out of the feed until opened and preserves their destinations', 
   expect(screen.getByRole('link', { name: 'Wallet' })).toHaveAttribute('href', '/wallet');
   expect(screen.getByRole('link', { name: 'Shop' })).toHaveAttribute('href', '/marketplace');
   expect(screen.getByRole('link', { name: 'VYBE DNA' })).toHaveAttribute('href', '/vybe-dna');
-  expect(screen.queryByRole('link', { name: 'VYBE MOVE' })).toBeNull();
+  expect(screen.queryByRole('link', { name: /^VYBE MOVE ?\(beta\)$/ })).toBeNull();
   expect(screen.getByText('Saved optional widget')).toBeVisible();
 });
 it('contains focus and returns it to Explore tools after Escape', async () => {

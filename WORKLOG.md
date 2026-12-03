@@ -1,3 +1,23 @@
+## December 3, 2026 - Published: Fitness open to everyone as a beta, Android smoothness
+
+Changes
+- `MOVE_OWNER_PREVIEW` is now false: every signed-in, non-anonymous account can use Fitness (MOVE), including GymBro invites, shared workout cards and Move Score visibility choices. `actorUid` still requires the caller's own UID and profile.
+- Firestore: `move_sessions` and `move_preferences` are readable and writable by the profile owner only (no admin access). Only that block was changed in the live ruleset (0fc88137…, previously 7130af26…). The rest of the live rules were left as they were; they differ a lot from the repo's `firestore.rules`, which has never-released DM and post hardening. Do not deploy the repo rules file wholesale without a review.
+- `BetaBadge` (`src/components/ui/beta-badge.tsx`) on the Fitness area switch, the starting-area picker, Explore tools and the MOVE page header. Screen readers hear "(beta)".
+- Functions redeployed: gymBroCoach, gymBroSession, moveFitness, moveWorkoutReward.
+- Also shipped: the Android scrolling fix (685ec068).
+
+Checks
+- Lint, app and functions typechecks, build, full tests (581 files passed). Owner-preview test rewritten as a public beta test.
+
+Notes
+- `.github/workflows/move-owner-release.yml` and `scripts/release-move-owner.mjs` are retired: the script expects the owner rule and would refuse to run. Delete them in a cleanup.
+
+Next
+1. Sign in with a non-owner test account and run a workout, gym lookup and coach chat on the live site.
+2. Watch Gemini quota and costs now that every user can reach the coach.
+3. Review and reconcile the repo's `firestore.rules` with the live ruleset.
+
 ## December 3, 2026 - Android scrolling performance (local, not published)
 
 Changes
