@@ -7,10 +7,14 @@ import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { haptics } from '@/lib/haptics';
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import { setAutoTranslateCaptions } from '@/lib/captionTranslation';
+import { useAutoTranslateSetting } from '@/hooks/useCaptionTranslation';
 
 export function LanguageSection() {
   const { t, i18n } = useTranslation();
   const [search, setSearch] = useState('');
+  const autoTranslate = useAutoTranslateSetting();
 
   const filteredLanguages = useMemo(() => {
     if (!search.trim()) return [...languages];
@@ -59,6 +63,15 @@ export function LanguageSection() {
             </div>
           )}
         </div>
+
+        {/* Auto-translate captions */}
+        <label className="mb-4 flex min-h-[52px] items-center justify-between gap-3 rounded-xl bg-muted/30 px-4 py-2.5">
+          <span className="min-w-0">
+            <span className="block text-sm font-medium text-foreground">Auto-translate posts</span>
+            <span className="block text-xs text-muted-foreground">Show captions in your language. You can always tap “See original”.</span>
+          </span>
+          <Switch checked={autoTranslate} onCheckedChange={setAutoTranslateCaptions} aria-label="Auto-translate posts" />
+        </label>
 
         {/* Search */}
         <div className="relative mb-4">

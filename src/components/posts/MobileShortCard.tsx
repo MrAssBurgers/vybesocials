@@ -40,6 +40,8 @@ import { PausedMuteButton } from '@/components/video/PausedMuteButton';
 import { useClipPageVisible } from '@/hooks/useClipPageVisible';
 import { useClipNetworkRecovery } from '@/hooks/useClipNetworkRecovery';
 import { useClipMediaSource } from '@/hooks/useClipMediaSource';
+import { TranslationToggle } from './TranslationToggle';
+import { useCaptionTranslation } from '@/hooks/useCaptionTranslation';
 
 interface MobileShortCardProps {
   post: {
@@ -102,6 +104,7 @@ export const MobileShortCard = memo(function MobileShortCard({
   useEffect(() => { setMapPinOpen(false); }, [profile?.id, post.id]);
   const [showHeart, setShowHeart] = useState(false);
   const [captionExpanded, setCaptionExpanded] = useState(false);
+  const caption = useCaptionTranslation(post.caption);
   const nativePerf = isNativePerfMode();
   const bottomUiOffset = immersiveFlow
     ? 'var(--clips-bottom-ui, ' + CLIPS_BOTTOM_UI_OFFSET + ')'
@@ -634,13 +637,14 @@ export const MobileShortCard = memo(function MobileShortCard({
                 !captionExpanded && 'line-clamp-2',
               )}
             >
-              {post.caption}
+              {caption.text}
             </p>
-            {post.caption.length > 72 && !captionExpanded && (
+            {caption.text.length > 72 && !captionExpanded && (
               <span className="text-xs text-white/60 font-semibold">more</span>
             )}
           </button>
         )}
+        {post.caption && <TranslationToggle state={caption} className="mt-0 mb-1 text-white/70 hover:text-white drop-shadow" />}
         {post.tags && post.tags.length > 0 && (
           <div className="flex flex-wrap gap-1 sm:gap-1.5">
             {post.tags.slice(0, immersiveFlow ? 4 : undefined).map((tag) => (

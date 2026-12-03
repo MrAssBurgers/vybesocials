@@ -1,4 +1,25 @@
-## December 3, 2026 - OpenAI for Fitness, stories, profile Message, bug-report floods (local, not published)
+## December 3, 2026 - Message opens a chat, still Home feed, instant TikTok-style comments, caption auto-translate (local, not published)
+
+Changes
+- Profile Message: `openDirectChatId` (`src/lib/openDirectChat.ts`) gives chat discovery 4 s. On failure or stall it opens the deterministic 1:1 id (`sorted profile ids joined by _`); the chat screen's `fetchConversationForViewer`/`ensureConversationReady` seeds and repairs it. It never falls back across an account change. Used by `ProfilePrimaryActions` and `useMessages` (1:1 path).
+- Home: returning from another tab no longer shows old posts and then reshuffles. `useStableFeedOrder` holds each tab's order (module scope, 30 min max) so background reads only update or remove posts already shown and append the next page. New posts appear only after pull to refresh, which releases the hold. The refresh spinner only shows for a pull.
+- Comments: posting no longer waits on the notification insert (fire and forget). The sheet shows your comment straight away with "Posting…", clears the box and swaps in the saved comment when the list refreshes. Failed sends get Retry or Discard. Blocked text is returned to the box. The sheet is redesigned TikTok-style: "N comments" header with close, solid sheet, only the header drags (the list scrolls freely), and a 44 px pill composer with an auto-growing textarea (to 120 px), @ and GIF buttons, and a send arrow that appears with text. Mention suggestions open upward.
+- Caption auto-translate: new callable `translateCaptions` (Gemini lite, `GEMINI_API_KEY`) translates up to 12 captions per call into the viewer's app language. Results are cached for everyone in `caption_translations` (admin-only, keyed by sha256 of language and caption). Answers that echo the caption, are empty, or are far longer than the caption are rejected. The client batches captions shown together, skips emoji/tag/link-only captions, caches up to 400 answers locally and filters blocked words. It shows "Translated from X · See original". Used in PostCard, MobileShortCard and ShortCard. Settings → Language has an "Auto-translate posts" switch (on by default).
+
+Checks
+- Lint, app and functions typechecks, build: pass. Full tests: 585 files passed. One timing test (`authService.localPreview` native resume) failed under full-suite load; it passes 3/3 alone and is unrelated (auth untouched).
+- New tests: deterministic chat fallback, stable feed order, instant comment posting (pending, retry, blocked text returned), caption batching/caching/failure, and the server's translation acceptance rules.
+
+Not verified
+- Not signed in locally (no emulator running), so the new comment sheet and translated captions were checked by component tests, not by eye in the app. Check both on a phone after publishing.
+- `translateCaptions` must be deployed with this publish (`functions:translateCaptions`), or captions simply stay untranslated.
+
+Next
+1. Publish when asked: deploy `translateCaptions`, fast-forward main, verify comments, Message and translations live.
+2. Inbox "brings people back up" glitch: needs exact steps or a screen recording from the owner.
+3. Older open items: VAPID secret, feed lease decision, reward reconciliation review, repo vs live rules reconciliation, Creator Platform Rules QA.
+
+## December 3, 2026 - Published 2d110314: OpenAI for Fitness, stories, profile Message, bug-report floods
 
 Changes
 - Fitness AI (`gymBroCoach`: chat, photos, plan, gym lookup) runs on OpenAI `gpt-5.4-mini` via the new `MOVE_OPENAI_API_KEY` secret (version 1, set from the owner's key; not stored in any file). Gemini is an automatic fallback (`functions/src/_shared/moveOpenAi.ts`). Gym lookup uses the OpenAI Responses `web_search` tool and keeps its source links. The existing `OPENAI_API_KEY` (moderation, speech) is unchanged.

@@ -49,6 +49,8 @@ import { isVideoPostMedia } from '@/lib/isVideoPostMedia';
 import { useClipPageVisible } from '@/hooks/useClipPageVisible';
 import { useClipNetworkRecovery } from '@/hooks/useClipNetworkRecovery';
 import { useClipMediaSource } from '@/hooks/useClipMediaSource';
+import { TranslationToggle } from './TranslationToggle';
+import { useCaptionTranslation } from '@/hooks/useCaptionTranslation';
 
 interface ShortCardProps {
   post: {
@@ -88,6 +90,7 @@ export const ShortCard = memo(function ShortCard({ post, isActive, globalMuted =
   const isModOrAdmin = useIsModOrAdmin();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const caption = useCaptionTranslation(post.caption);
   const [pausedByTap, setPausedByTap] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
@@ -672,8 +675,9 @@ export const ShortCard = memo(function ShortCard({ post, isActive, globalMuted =
           </span>
         </ProfileLink>
         {post.caption && (
-          <p className="text-white/90 text-sm line-clamp-2 drop-shadow-lg">{post.caption}</p>
+          <p className="text-white/90 text-sm line-clamp-2 drop-shadow-lg">{caption.text}</p>
         )}
+        {post.caption && <TranslationToggle state={caption} className="text-white/70 hover:text-white drop-shadow" />}
         {post.tags?.length > 0 && (
           <div className="flex flex-wrap gap-1 mt-1">
             {post.tags.slice(0, 3).map((tag) => (

@@ -11,6 +11,7 @@ import { useLocalFeed } from '@/hooks/useLocalFeed';
 import type { Post } from '@/hooks/useInfinitePosts';
 import { useDNAPreferences } from '@/hooks/useDNAPreferences';
 import { useNewPostsBanner } from '@/hooks/usePostsRealtime';
+import { releaseFeedOrder, useStableFeedOrder } from '@/hooks/useStableFeedOrder';
 import { useShowAds } from '@/hooks/useShowAds';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { useAuth } from '@/lib/auth';
@@ -128,7 +129,10 @@ export default function HomePage({ isInviteMode = false }: HomePageProps) {
   } = useLocalFeed({ enabled: isLocalTab });
 
   const queryClient = useQueryClient();
-  const forYouPosts = useMemo(() => {
+  const [pullRefreshing, setPullRefreshing] = useState(false);
+  const [orderVersion, setOrderVersion] = useState(0);
+  const orderKey = (tab: string) => JSON.stringify(['home-feed-order', profileId, tab]);
+  const freshForYouPosts = useMemo(() => {
     const merged = mergeFeedWindowPosts([
       { windowIndex: followingWindowIndex, pages: followingData?.pages },
       { windowIndex: forYouWindowIndex, pages: forYouData?.pages },
@@ -153,16 +157,20 @@ export default function HomePage({ isInviteMode = false }: HomePageProps) {
 
     return merged;
   }, [forYouData, followingData, forYouWindowIndex, followingWindowIndex, dnaPrefs]);
-  
-  const localPosts = useMemo(() => 
-    localData?.pages.flatMap(page => page.posts) || [], 
+
+  const freshLocalPosts = useMemo(() =>
+    localData?.pages.flatMap(page => page.posts) || [],
     [localData]
   );
 
-  const globalPosts = useMemo(() => 
-    globalData?.pages.flatMap(page => page.posts) || [], 
+  const freshGlobalPosts = useMemo(() =>
+    globalData?.pages.flatMap(page => page.posts) || [],
     [globalData]
   );
+  // The feed stays still between pulls: background reads never add or reorder posts.
+  const forYouPosts = useStableFeedOrder(orderKey('for-you'), freshForYouPosts, orderVersion);
+  const localPosts = useStableFeedOrder(orderKey('local'), freshLocalPosts, orderVersion);
+  const globalPosts = useStableFeedOrder(orderKey('global'), freshGlobalPosts, orderVersion);
 
   const forYouFeedLoading = shouldShowFeedSkeleton(
     forYouPosts.length,
@@ -200,6 +208,16 @@ export default function HomePage({ isInviteMode = false }: HomePageProps) {
 
   // Pull to refresh
   const handleRefresh = useCallback(async () => {
+    setPullRefreshing(true);
+    try {
+      await refreshFeed();
+      // Release only after the fresh posts are in, then show them in their new order.
+      releaseFeedOrder(orderKey(activeTab === 'global' ? 'global' : activeTab === 'local' ? 'local' : 'for-you'));
+      setOrderVersion(version => version + 1);
+    } finally { setPullRefreshing(false); }
+   
+  }, [activeTab, profileId, queryClient, refetchForYou, refetchGlobal, refetchFollowing, refetchLocal, clearNewPosts, localLocation.location]);
+  const refreshFeed = async () => {
     clearNewPosts();
     if (activeTab === 'global') {
       queryClient.invalidateQueries({ queryKey: ['social-feed'] });
@@ -212,7 +230,7 @@ export default function HomePage({ isInviteMode = false }: HomePageProps) {
       queryClient.invalidateQueries({ queryKey: ['infinite-following-posts'] });
       await Promise.all([refetchForYou(), refetchFollowing()]);
     }
-  }, [activeTab, queryClient, refetchForYou, refetchGlobal, refetchFollowing, refetchLocal, clearNewPosts, localLocation.location]);
+  };
 
   // Infinite scroll observer - use refs for current values to avoid recreating callback
   const observerRef = useRef<IntersectionObserver | null>(null);
@@ -342,7 +360,7 @@ export default function HomePage({ isInviteMode = false }: HomePageProps) {
             handleRefresh={handleRefresh}
             forYouPosts={forYouPosts}
             forYouLoading={forYouFeedLoading}
-            forYouRefreshing={forYouFeedRefreshing}
+            forYouRefreshing={pullRefreshing && forYouFeedRefreshing}
             forYouError={forYouError || followingError}
             onRetryForYou={() => { refetchForYou(); refetchFollowing(); }}
             forYouFetching={forYouFetching || followingFetching}
@@ -358,7 +376,7 @@ export default function HomePage({ isInviteMode = false }: HomePageProps) {
             }}
             globalPosts={globalPosts}
             globalLoading={globalFeedLoading}
-            globalRefreshing={globalFeedRefreshing}
+            globalRefreshing={pullRefreshing && globalFeedRefreshing}
             globalError={globalError}
             onRetryGlobal={() => refetchGlobal()}
             globalFetching={globalFetching}
@@ -370,7 +388,7 @@ export default function HomePage({ isInviteMode = false }: HomePageProps) {
             localReady={!!localLocation.location}
             localPosts={localPosts}
             localLoading={localFeedLoading}
-            localRefreshing={localFeedRefreshing}
+            localRefreshing={pullRefreshing && localFeedRefreshing}
             localError={localError}
             onRetryLocal={() => refetchLocal()}
             localFetching={localFetching}

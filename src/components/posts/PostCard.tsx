@@ -81,6 +81,8 @@ import { playWithAudio } from '@/lib/videoPlayback';
 import { PausedMuteButton } from '@/components/video/PausedMuteButton';
 import SmartErrorBoundary from '@/components/error/SmartErrorBoundary';
 import { DeleteContentDialog } from './DeleteContentDialog';
+import { TranslationToggle } from './TranslationToggle';
+import { useCaptionTranslation } from '@/hooks/useCaptionTranslation';
 // Video player component - maintains the video's native aspect ratio (no cropping)
 // NEVER shows broken placeholder - graceful degradation
 function VideoPlayer({ src, caption, poster }: { src: string; caption?: string; poster?: string | null }) {
@@ -411,6 +413,7 @@ export const PostCard = memo(function PostCard({
   const submitSafetyReport = useSafetyReport();
   const { isGuest } = useIsGuest();
   const queryClient = useQueryClient();
+  const caption = useCaptionTranslation(post.caption);
   const postActions = usePostMutations(post.id);
   const togglePin = useTogglePin();
   const bumpStreak = useInteractionStreakBump();
@@ -944,8 +947,9 @@ export const PostCard = memo(function PostCard({
                 {post.author.username}
               </ProfileLink>
             </UserProfileHoverCard>
-            <span className="whitespace-pre-wrap break-words">{post.caption}</span>
+            <span className="whitespace-pre-wrap break-words">{caption.text}</span>
           </p>
+          <TranslationToggle state={caption} />
         </div>
       )}
 

@@ -18,7 +18,7 @@ import { shouldRefetchWhenEmptyOrSparse, refetchListOnMount } from '@/lib/queryR
 import { toast } from 'sonner';
 import { callSounds } from '@/lib/callSounds';
 import { markConversationReadForViewer, getSessionAuthUid } from '@/lib/markConversationRead';
-import { createDmChat } from '@/lib/firebase/chats';
+import { openDirectChatId } from '@/lib/openDirectChat';
 import { firebaseAuth } from '@/lib/firebase/authService';
 import { getDmConversationSortTime, patchDmConversationActivity, sortDmConversations } from '@/lib/dmConversationSort';
 import {
@@ -637,11 +637,7 @@ export function useCreateConversation() {
       // doubled the round trips and made the profile Message button feel dead.
       if (!isGroup && memberIds.length === 1) {
         const otherUserId = memberIds[0];
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        const conversationId = await Promise.race([
-          createDmChat(otherUserId),
-          new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('Opening the chat took too long. Please retry.')), 15000); }),
-        ]).finally(() => clearTimeout(timer));
+        const conversationId = await openDirectChatId(otherUserId, myProfileId);
         if (!conversationId || conversationId.includes('/')) throw new Error('Failed to start conversation');
         const now = new Date().toISOString();
         return { id: conversationId, is_group: false, member_ids: [myProfileId, otherUserId].sort(), name: null,

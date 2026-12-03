@@ -105,17 +105,15 @@ export function useCreateComment() {
       // fail the comment mutation, otherwise the composer keeps the GIF/text
       // and the user thinks "send didn't work" even though the row inserted).
       if (authorId && authorId !== profile.id) {
-        try {
-          await db.from('notifications').insert({
+        // Fire and forget: the comment is already saved, so the poster never waits on this.
+        void Promise.resolve()
+          .then(() => db.from('notifications').insert({
             user_id: authorId,
             type: 'comment',
             actor_id: profile.id,
             post_id: postId,
-          });
-        } catch (notifErr) {
-          console.warn('comment notification insert failed (non-fatal):', notifErr);
-        }
-        try { rewardAccount(); } catch { return saved; }
+          }))
+          .catch(notifErr => console.warn('comment notification insert failed (non-fatal):', notifErr));
 
         // Bump reaction streak with post author (fire and forget)
         try { bumpStreak.mutate(authorId); } catch { /* ignore */ }

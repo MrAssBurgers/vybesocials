@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { createDmChat } from '@/lib/firebase/chats';
+import { openDirectChatId } from '@/lib/openDirectChat';
 import { useProfileAccount } from '@/hooks/useProfileAccount';
 import { profileFriendshipAction } from '@/lib/profileFriendshipAction';
 import { isReportSessionError } from '@/lib/reportModerationService';
@@ -108,17 +109,13 @@ export function ProfilePrimaryActions({
   const [openingChat, setOpeningChat] = useState(false);
   const handleMessage = async () => {
     if (messageBusy.current) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       guard(); messageBusy.current = true; setOpeningChat(true);
-      const id = await Promise.race([
-        createDmChat(profile.id, guard),
-        new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('Opening the chat took too long. Please retry.')), 15000); }),
-      ]);
+      const id = await openDirectChatId(profile.id, actor.profile?.id, guard);
       guard();
       navigate(`/messages/${encodeURIComponent(id)}`);
     } catch (error) { showError(error, 'Failed to open chat'); }
-    finally { clearTimeout(timer); try { guard(); messageBusy.current = false; setOpeningChat(false); } catch { /* Old route. */ } }
+    finally { try { guard(); messageBusy.current = false; setOpeningChat(false); } catch { /* Old route. */ } }
   };
 
   const handleShare = async () => {

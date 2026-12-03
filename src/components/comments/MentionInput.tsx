@@ -21,6 +21,14 @@ interface MentionInputProps {
   onSubmit?: () => void;
   disabled?: boolean;
   rows?: number;
+  /** Plain field for composers that draw their own pill (no glass box inside a box). */
+  bare?: boolean;
+  /** Grow with the text up to this height in px, then scroll. */
+  maxHeight?: number;
+  /** Show @mention suggestions above the field (composers pinned to the bottom). */
+  dropUp?: boolean;
+  inputRef?: React.MutableRefObject<HTMLTextAreaElement | null>;
+  ariaLabel?: string;
 }
 
 export const MentionInput = memo(function MentionInput({
@@ -31,6 +39,11 @@ export const MentionInput = memo(function MentionInput({
   onSubmit,
   disabled,
   rows = 1,
+  bare = false,
+  maxHeight,
+  dropUp = false,
+  inputRef,
+  ariaLabel,
 }: MentionInputProps) {
   const [showMentions, setShowMentions] = useState(false);
   const [mentionQuery, setMentionQuery] = useState('');
@@ -41,6 +54,19 @@ export const MentionInput = memo(function MentionInput({
   const containerRef = useRef<HTMLDivElement>(null);
   
   const debouncedQuery = useDebouncedValue(mentionQuery, 200);
+  const setTextarea = useCallback((node: HTMLTextAreaElement | null) => {
+    textareaRef.current = node;
+    if (inputRef) inputRef.current = node;
+  }, [inputRef]);
+
+  // Auto-grow: fit the text, then scroll past maxHeight.
+  useEffect(() => {
+    const textarea = textareaRef.current;
+    if (!textarea || !maxHeight) return;
+    textarea.style.height = 'auto';
+    textarea.style.height = `${Math.min(textarea.scrollHeight, maxHeight)}px`;
+    textarea.style.overflowY = textarea.scrollHeight > maxHeight ? 'auto' : 'hidden';
+  }, [value, maxHeight]);
 
   // Search for users when mention query changes
   useEffect(() => {
@@ -149,29 +175,48 @@ export const MentionInput = memo(function MentionInput({
 
   return (
     <div ref={containerRef} className="relative flex-1">
-      <Textarea
-        ref={textareaRef}
-        value={value}
-        onChange={handleChange}
-        onKeyDown={handleKeyDown}
-        placeholder={placeholder}
-        disabled={disabled}
-        rows={rows}
-        className={cn(
-          "min-h-[40px] resize-none py-2",
-          className
-        )}
-      />
+      {bare ? (
+        <textarea
+          ref={setTextarea}
+          value={value}
+          onChange={handleChange}
+          onKeyDown={handleKeyDown}
+          placeholder={placeholder}
+          disabled={disabled}
+          rows={rows}
+          aria-label={ariaLabel ?? placeholder}
+          enterKeyHint="send"
+          className={cn(
+            'block w-full resize-none bg-transparent text-[15px] leading-5 text-foreground placeholder:text-muted-foreground outline-none border-0 disabled:opacity-50',
+            className
+          )}
+        />
+      ) : (
+        <Textarea
+          ref={setTextarea}
+          value={value}
+          onChange={handleChange}
+          onKeyDown={handleKeyDown}
+          placeholder={placeholder}
+          disabled={disabled}
+          rows={rows}
+          aria-label={ariaLabel}
+          className={cn(
+            "min-h-[40px] resize-none py-2",
+            className
+          )}
+        />
+      )}
 
       {/* Mention suggestions dropdown */}
       <AnimatePresence>
         {showMentions && mentionUsers.length > 0 && (
           <motion.div
-            initial={{ opacity: 0, y: -10 }}
+            initial={{ opacity: 0, y: dropUp ? 10 : -10 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            className="absolute z-50 w-full bg-background border border-border rounded-lg shadow-lg overflow-hidden"
-            style={{ top: mentionPosition.top }}
+            exit={{ opacity: 0, y: dropUp ? 10 : -10 }}
+            className={cn('absolute z-50 w-full bg-background border border-border rounded-lg shadow-lg overflow-hidden', dropUp && 'bottom-full mb-3')}
+            style={dropUp ? undefined : { top: mentionPosition.top }}
           >
             {mentionUsers.map((user, index) => (
               <button
