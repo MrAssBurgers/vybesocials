@@ -19,7 +19,7 @@ npm ci
 npm ci --prefix functions
 ```
 
-`npm run dev` serves the Vite app at http://127.0.0.1:8080 (`host` and `port` are set in `vite.config.ts`). Cloud Functions `package.json` requests Node 20; Node 22 installs and builds them.
+`npm run dev` serves the Vite app at http://127.0.0.1:8080 (`host` and `port` are set in `vite.config.ts`). Cloud Functions run on Node 22 (`functions/package.json`). Google decommissioned the Node 20 runtime on October 30, 2026.
 
 ## Development Rules
 - Keep changes focused to current scope.

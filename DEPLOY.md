@@ -349,7 +349,7 @@ npm run validate:boot
 npm --prefix functions run build
 ```
 
-CI uses Node 22; `functions/package.json` declares a Node 20 deployed runtime. Do not change the runtime as an incidental release step. Run feature-specific SDK/backend/rules checks when those paths change; [.github/workflows/ci.yml](.github/workflows/ci.yml) and the feature documents list additional checks. Manually test the affected flow in the isolated preview, including failure/retry and account boundaries. Do not point fixture-reset scripts at production or the retained interactive preview.
+CI and the deployed Functions runtime use Node 22; Google decommissioned Node 20 on October 30, 2026. Functions still deployed on Node 20 move to 22 on their next deploy. In this codebase, deploy a single function through a temporary entry that exports only that function (see `scripts/release-move-owner.mjs`). The full codebase does not pass current CLI validation, because six community/contact callables combine concurrency with less than one CPU. Run feature-specific SDK/backend/rules checks when those paths change; [.github/workflows/ci.yml](.github/workflows/ci.yml) and the feature documents list additional checks. Manually test the affected flow in the isolated preview, including failure/retry and account boundaries. Do not point fixture-reset scripts at production or the retained interactive preview.
 
 `npm run build` invokes `postbuild` and emits `dist/version.json`, the hashed app entry and `dist/despia/local.json`. Functions deploy from `functions/lib/index.js`; **`firebase.json` has no functions predeploy build hook**, so rebuild after every backend source change and review generated `functions/lib` changes before deployment.
 
