@@ -354,8 +354,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const { data, error } = await refreshFirebaseSession();
           guard();
           if (error) {
-            console.error('Token refresh failed:', error);
+            // Outages and slow networks are retried with backoff below; only a
+            // dead refresh token is an error worth a bug report.
             if (isFatalRefreshError(error.message)) {
+              console.error('Token refresh failed:', error);
               // Refresh token is invalid/expired — clear session so the user
               // can sign back in and reload data (instead of being stuck with
               // a cached profile and 401s on every request).
@@ -368,7 +370,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               setUser(null);
               setProfile(null);
               clearProfileCache();
-            } else retry();
+            } else {
+              console.warn('Token refresh will retry:', error.message);
+              retry();
+            }
           } else if (data.session?.expires_at) {
             // Schedule next refresh
             scheduleTokenRefresh(data.session.expires_at);

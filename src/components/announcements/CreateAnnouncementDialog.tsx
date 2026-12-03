@@ -42,8 +42,8 @@ export function CreateAnnouncementDialog() {
       setMediaUrl('');
       setMediaType(null);
       setOpen(false);
-    } catch {
-      toast.error('Failed to post announcement');
+    } catch (error) {
+      toast.error(error instanceof Error && error.message ? error.message : 'Failed to post announcement');
     }
   };
 

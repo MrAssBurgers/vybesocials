@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { WifiOff, RefreshCw, Smartphone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -38,20 +39,34 @@ export function FeedOfflineNoCache({ onRetry, className }: OfflineNoCacheProps) 
   );
 }
 
-/** Slim banner while cached feed refreshes in the background. */
+/**
+ * Background feed refresh indicator. It floats over the feed instead of taking
+ * layout space: the feed refreshes every few seconds to renew read leases, and
+ * an in-flow banner pushed every post down and back on each refresh. It only
+ * appears when a refresh is slow enough to notice.
+ */
 export function FeedRefreshingBanner({ className }: { className?: string }) {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setVisible(true), 1200);
+    return () => window.clearTimeout(timer);
+  }, []);
+  if (!visible) return null;
   return (
-    <motion.div
-      initial={{ opacity: 0, height: 0 }}
-      animate={{ opacity: 1, height: 'auto' }}
-      className={cn(
-        'feed-refreshing-banner mb-3 flex items-center justify-center gap-2 rounded-xl border border-border/30 bg-muted/30 px-3 py-1.5 text-[11px] font-medium text-muted-foreground',
-        className,
-      )}
-    >
-      <RefreshCw className="h-3 w-3 shrink-0 animate-spin" />
-      <span>Updating feed…</span>
-    </motion.div>
+    <div className="pointer-events-none sticky top-2 z-20 h-0 overflow-visible">
+      <motion.div
+        role="status"
+        initial={{ opacity: 0, y: -6 }}
+        animate={{ opacity: 1, y: 0 }}
+        className={cn(
+          'feed-refreshing-banner mx-auto flex w-fit items-center gap-2 rounded-full border border-border/40 bg-background/85 px-3 py-1 text-[11px] font-medium text-muted-foreground shadow-sm backdrop-blur',
+          className,
+        )}
+      >
+        <RefreshCw className="h-3 w-3 shrink-0 animate-spin" aria-hidden />
+        <span>Updating feed…</span>
+      </motion.div>
+    </div>
   );
 }
 

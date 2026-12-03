@@ -12,6 +12,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { toast } from 'sonner';
 import { CreateAnnouncementDialog } from '@/components/announcements/CreateAnnouncementDialog';
 import { EditAnnouncementDialog } from '@/components/announcements/EditAnnouncementDialog';
+import { manageAnnouncement } from '@/hooks/useAnnouncements';
 
 export function AdminAnnouncementsSection() {
   const { user, authReady } = useAuth();
@@ -36,26 +37,24 @@ export function AdminAnnouncementsSection() {
 
   const deleteAnnouncement = useMutation({
     mutationFn: async (id: string) => {
-      await db.from('dismissed_announcements').delete().eq('announcement_id', id);
-      const { error } = await db.from('announcements').delete().eq('id', id);
-      if (error) throw error;
+      await manageAnnouncement({ action: 'delete', id });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['all-announcements'] });
       toast.success('Announcement deleted');
     },
-    onError: () => toast.error('Failed to delete'),
+    onError: (error) => toast.error(error instanceof Error ? error.message : 'Failed to delete'),
   });
 
   const reactivate = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await db.from('announcements').update({ is_active: true }).eq('id', id);
-      if (error) throw error;
+      await manageAnnouncement({ action: 'activate', id });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['all-announcements'] });
       toast.success('Reactivated');
     },
+    onError: (error) => toast.error(error instanceof Error ? error.message : 'Could not reactivate'),
   });
 
   return (

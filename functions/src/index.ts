@@ -74,6 +74,7 @@ export { manageSavedSounds } from './soundSaved.js';
 export { manageSignInPreferences } from './securitySettings.js';
 export { manageNotificationPreferences } from './notificationPreferences.js';
 export { manageFollow } from './follow.js';
+export { manageAnnouncement } from './announcements.js';
 
 
 /**

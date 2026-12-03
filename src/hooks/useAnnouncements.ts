@@ -3,6 +3,7 @@ import { db } from '@/lib/firebase';
 import { useAuth } from '@/lib/auth';
 import { useAuthProfileId } from '@/hooks/useAuthProfileId';
 import { isRetiredUpgradeNotice } from '@/lib/migrationNotice';
+import { invokeFunction } from '@/lib/firebase/functionsService';
 import { useReportAccountSession } from './useReportAccountSession';
 import { reportAccountGuard, type ReportAccountGuard } from '@/lib/reportModerationService';
 
@@ -98,66 +99,31 @@ export function useDismissAnnouncement() {
   };
 }
 
+/** Announcements are written by the admin-checked `manageAnnouncement` callable. */
+export async function manageAnnouncement<T = { id: string }>(input: Record<string, unknown>): Promise<T> {
+  const { data, error } = await invokeFunction<T>('manageAnnouncement', input);
+  if (error || data == null) throw new Error(error?.message || 'The announcement could not be saved. Try again.');
+  return data;
+}
+
 export function useCreateAnnouncement() {
   const queryClient = useQueryClient();
-  const { profile } = useAuth();
-  
   return useMutation({
-    mutationFn: async ({ title, content, image_url, media_type }: { title: string; content: string; image_url?: string; media_type?: string }) => {
-      const { data, error } = await db
-        .from('announcements')
-        .insert({
-          title,
-          content,
-          image_url: image_url || null,
-          media_type: media_type || 'image',
-          author_id: profile!.id,
-        })
-        .select()
-        .single();
-      
-      if (error) throw error;
-      
-      const { data: usersToNotify } = await db
-        .from('profiles')
-        .select('id')
-        .neq('id', profile!.id);
-      
-      if (usersToNotify && usersToNotify.length > 0) {
-        // Notification preferences control device push. They do not erase or
-        // prevent inbox announcements; delivery checks preferences on the server.
-        const notifyUserIds = usersToNotify.map(u => u.id);
-        
-        if (notifyUserIds.length > 0) {
-          const notifications = notifyUserIds.map(userId => ({
-            user_id: userId,
-            actor_id: profile!.id,
-            type: 'announcement' as const,
-          }));
-          
-          await db.from('notifications').insert(notifications);
-        }
-      }
-      
-      return data;
-    },
+    mutationFn: ({ title, content, image_url, media_type }: { title: string; content: string; image_url?: string; media_type?: string }) =>
+      manageAnnouncement<{ id: string; notified: number }>({ action: 'create', title, content, image_url: image_url || null, media_type: media_type || 'image' }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['announcements'] });
+      queryClient.invalidateQueries({ queryKey: ['all-announcements'] });
+      queryClient.invalidateQueries({ queryKey: ['recent-announcements'] });
     },
   });
 }
 
 export function useUpdateAnnouncement() {
   const queryClient = useQueryClient();
-  
   return useMutation({
-    mutationFn: async ({ id, title, content, image_url, media_type }: { id: string; title: string; content: string; image_url?: string | null; media_type?: string | null }) => {
-      const { error } = await db
-        .from('announcements')
-        .update({ title, content, image_url: image_url ?? null, media_type: media_type ?? 'image' })
-        .eq('id', id);
-      if (error) throw error;
-    },
+    mutationFn: ({ id, title, content, image_url, media_type }: { id: string; title: string; content: string; image_url?: string | null; media_type?: string | null }) =>
+      manageAnnouncement({ action: 'update', id, title, content, image_url: image_url ?? null, media_type: media_type ?? 'image' }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['announcements'] });
       queryClient.invalidateQueries({ queryKey: ['all-announcements'] });
