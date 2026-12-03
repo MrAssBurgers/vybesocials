@@ -1,3 +1,37 @@
+## December 3, 2026 - Published 70382d19; bug-log fixes committed locally (not published)
+
+Publish: production main was fast-forwarded 3b048560..70382d19 (no force).
+- Hosting run 47173880394 succeeded.
+- CI run 47173880469 failed on a flaky `GroupMapSheet.test.tsx` lookup (1 s default timeout). It passed 5 of 5 times locally and is fixed in 16786306.
+- Deployed on Node 22, all successful: gymBroCoach, readSocialFeed, readSocialPostList, readSocialPostPreviews, communityCreate/Join/Invite/Manage/SendMessage and matchContacts.
+- The tracked `functions/lib` was restored after the deploy.
+- Not checked yet: the live AI plan with real Gemini output, on a phone.
+
+Local commits, not published:
+- 3c621ea3, error-log fixes:
+  - DMs: accounts with no owned profile get an empty inbox without the rules-denied query, index sync or crash report.
+  - Web push: skip with a message when the server has no VAPID key. `getVapidKey` returns null in production: VAPID_PUBLIC_KEY / FIREBASE_VAPID_KEY is not set, and adding it needs the owner.
+  - Rewards: claims the server sent to reconciliation are attempted once per session.
+  - VYBE Check: parses fenced JSON.
+- 16786306: CI flake fix.
+- 77de612c, announcements:
+  - New `manageAnnouncement` callable. It uses requireAdmin, so the claim or a user_roles admin/owner row works. Rules only allowed the admin claim, so owners without it could not post.
+  - Posts are now saved with is_active true; client-created ones never were, so they never showed.
+  - Inbox notifications are fanned out on the server.
+- 77de612c, other fixes:
+  - The feed "Updating" banner floats and waits 1.2 s instead of pushing the feed down every 20 s refresh.
+  - Transient token-refresh failures log a warning.
+
+Not changed: the 30 s read lease and 20 s feed refresh, a privacy control on feeds, comments and profile grids. Lengthening it would cut load but slow revocation, so it needs an owner decision. The production reward rows that fail reconciliation need a data review.
+
+Checks: lint, both typechecks, the build (bundle budget OK) and 5,631 tests pass.
+
+Publishing needs:
+- Hosting.
+- A deploy of `manageAnnouncement` (new) and `detectAiContent`.
+
+Next three tasks: publish these commits; decide on the feed lease length; set the web VAPID key or turn on OneSignal web.
+
 ## December 3, 2026 - AI plan builder, fitness dashboard refresh, faster feed reads (local, not published)
 
 Functions deploy fix (commit 01e802de): the six community and contact callables now set `cpu: 1` with their concurrency. A `firebase-tools@15.28.2 deploy --dry-run --force` of the full codebase completed. Without `--force` the CLI stops to confirm that `onReportCreated` (`retry: true`) will start retrying, so a full deploy needs `--force` or that confirmation.
