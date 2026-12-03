@@ -18,7 +18,9 @@ Next
 2. If a surface looks too transparent, give it a solid fill under the same Android gate.
 3. Earlier open items: VAPID secret, feed lease decision, reward record review.
 
-## December 3, 2026 - Gym lookup, chat coach with photos, training plan and You redesign (local, not published)
+## December 3, 2026 - Published 4b796f02: gym lookup, chat coach with photos, training plan and You redesign
+
+Published: main fast-forwarded 70382d19..4b796f02 (no force). Functions deployed first: gymBroCoach, manageAnnouncement (new), detectAiContent. CI and "Deploy to Firebase Hosting on merge" (run 47181471091) succeeded. vybehub.app/version.json reports commit 4b796f0, built 19:16 UTC; both callables answer and require sign-in. Not verified live: signed-in gym lookup, photo chat and announcement posting. Design Critic not sent (no channel in this session).
 
 Changes
 - My plan: a three-step builder (place, goals, schedule). At a gym you type a name or address; `gymBroCoach` action `gym` runs a Gemini Google-search lookup and returns the gym, equipment (only ids from a fixed list, only when a web source backs it) and source links. Users can remove or add equipment. The profile saves to `move_preferences/gym-profile` with a device copy (`src/features/move/moveGym.ts`), and the plan engine builds cardio and equipment from it.
