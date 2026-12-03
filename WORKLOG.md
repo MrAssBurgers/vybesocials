@@ -1,3 +1,23 @@
+## December 3, 2026 - Android scrolling performance (local, not published)
+
+Changes
+- New `src/styles/android-performance.css` (imported in `main.tsx`), gated with `html.platform-android` plus native shell or mobile, marked `[Android-only]`. iOS unchanged.
+- Phones already dropped `backdrop-blur-sm`/`-md`, but 144 larger Tailwind blurs (`-xl`, `-2xl`, `-lg`, plain) and about 130 stylesheet blurs stayed live. Android WebView re-blurs each one whenever content moves. On Android these now render without blur, except the top header, bottom nav, dialogs, alert dialogs, menus and listboxes.
+- Aurora background is fully static on Android (no mesh drift).
+- Sticky MOVE bars (`.mv-tabs`, `.mv-track-wrap`, `.mv-dock`) get a 96% card fill on Android so text stays readable.
+
+Checks
+- Lint, app typecheck, build (rules present in built CSS), full tests (581 files passed).
+- Android emulation (Pixel UA, 375x812): `platform-android device-mobile` applied; style recalc on 3,200 elements about 9 ms with the rule versus 14 ms with the iOS rules, so the selector adds no cost.
+
+Not verified
+- Signed-in screens on a real Android phone (feed, DMs, MOVE). Look for any card that now looks too see-through.
+
+Next
+1. Publish when asked, then try the feed and MOVE on a real Android phone.
+2. If a surface looks too transparent, give it a solid fill under the same Android gate.
+3. Earlier open items: VAPID secret, feed lease decision, reward record review.
+
 ## December 3, 2026 - Gym lookup, chat coach with photos, training plan and You redesign (local, not published)
 
 Changes

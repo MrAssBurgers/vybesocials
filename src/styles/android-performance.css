@@ -1,0 +1,24 @@
+/* [Android-only] Android WebView / Chrome re-blurs every backdrop-filter layer whenever
+   anything behind it moves (scrolling, the drifting aurora), which is the main source of
+   scroll jank on mid-range Android phones. Keep blur only on the app chrome that sits over
+   scrolling content (top header, bottom nav, dialogs, menus); everywhere else the
+   translucent fills stay, just without the live blur. iOS is unchanged. */
+html.platform-android:is(.native-perf-mode, .device-mobile)
+  :not(:is([data-app-mobile-header], .bottom-nav, [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]) *):not(:is([data-app-mobile-header], .bottom-nav, [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper])) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* [Android-only] A static aurora: no slow mesh drift repainting the whole screen. */
+html.platform-android:is(.native-perf-mode, .device-mobile) .vybe-liquid-bg .vybe-liquid-mesh,
+html.platform-android:is(.native-perf-mode, .device-mobile) .vybe-liquid-bg .vybe-liquid-mesh::after,
+html.platform-android:is(.native-perf-mode, .device-mobile) .vybe-liquid-bg .vybe-liquid-blob,
+html.platform-android:is(.native-perf-mode, .device-mobile) .vybe-liquid-bg .vybe-liquid-bloom {
+  animation: none !important;
+}
+
+/* [Android-only] Sticky MOVE bars sit over scrolling content; without the blur they need a
+   nearly solid fill so text under them never shows through. */
+html.platform-android:is(.native-perf-mode, .device-mobile) :is(.mv-tabs, .mv-track-wrap, .mv-dock) {
+  background: hsl(var(--card) / 0.96);
+}
