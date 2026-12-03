@@ -19,6 +19,39 @@ function get(storage: Pick<Storage, 'getItem'> | null, key: string) { try { retu
 export function hasAuthLogoutTombstone() { return logoutIntent || get(localStore(), LOGOUT_KEY) === '1'; }
 export function allowExplicitAuthSignIn() { logoutIntent = false; try { localStore()?.removeItem(LOGOUT_KEY); } catch { /* unavailable */ } }
 
+/** Same key as push diagnostics' device id. The server trusts a device by this
+ * id, so it must survive every path that restores the saved session. */
+export const DEVICE_ID_KEY = 'vybe.push.device_id';
+const DEVICE_ID_FIELD = 'vybeDeviceId';
+const validDeviceId = (value: unknown): value is string =>
+  typeof value === 'string' && value.length > 0 && value.length <= 160 && ![...value].some(char => char.charCodeAt(0) < 32);
+/** Backup copy of the session that also carries this device's id. */
+export function withDeviceId(json: string): string {
+  const id = get(localStore(), DEVICE_ID_KEY);
+  if (!validDeviceId(id)) return json;
+  try { return JSON.stringify({ ...JSON.parse(json), [DEVICE_ID_FIELD]: id }); } catch { return json; }
+}
+/** The Firebase SDK's own copy, without the device id. */
+export function withoutDeviceId(json: string): string {
+  try {
+    const row = JSON.parse(json);
+    if (!row || typeof row !== 'object' || !(DEVICE_ID_FIELD in row)) return json;
+    delete row[DEVICE_ID_FIELD];
+    return JSON.stringify(row);
+  } catch { return json; }
+}
+/** A restored session brings back the device id it was trusted under. Without
+ * it the restored account looks like a new device and is signed out for
+ * confirmation whenever login approvals or email 2FA are on. */
+export function restoreDeviceId(json: string): void {
+  try {
+    const id = JSON.parse(json)?.[DEVICE_ID_FIELD];
+    if (!validDeviceId(id)) return;
+    const storage = localStore();
+    if (storage && get(storage, DEVICE_ID_KEY) !== id) storage.setItem(DEVICE_ID_KEY, id);
+  } catch { /* The session itself still restores. */ }
+}
+
 /** Only a complete SDK serialization for this Firebase project can be restored. */
 export function usableAuthJson(value: string | null, apiKey?: string): string | null {
   if (!value || value.length > 200000) return null;
@@ -38,14 +71,15 @@ export function seedFirebaseAuthFromBackup(storage: Pick<Storage, 'getItem' | 's
   if (get(storage, LOGOUT_KEY) === '1' || !apiKey || usableAuthJson(get(storage, firebaseAuthStorageKey(apiKey)), apiKey)) return false;
   const backup = usableAuthJson(get(storage, AUTH_BACKUP_KEY), apiKey);
   if (!backup) return false;
-  try { storage.setItem(firebaseAuthStorageKey(apiKey), backup); return true; } catch { return false; }
+  restoreDeviceId(backup);
+  try { storage.setItem(firebaseAuthStorageKey(apiKey), withoutDeviceId(backup)); return true; } catch { return false; }
 }
 export function mirrorAuthUserJson(storage: Pick<Storage, 'setItem'> & Partial<Pick<Storage, 'removeItem'>>, apiKey: string, json: string) {
   if (!usableAuthJson(json, apiKey)) return;
   logoutIntent = false;
   // One failing storage write must not prevent the independent native backup.
-  try { storage.setItem(firebaseAuthStorageKey(apiKey), json); } catch { /* storage unavailable */ }
-  try { storage.setItem(AUTH_BACKUP_KEY, json); } catch { /* storage unavailable */ }
+  try { storage.setItem(firebaseAuthStorageKey(apiKey), withoutDeviceId(json)); } catch { /* storage unavailable */ }
+  try { storage.setItem(AUTH_BACKUP_KEY, withDeviceId(withoutDeviceId(json))); } catch { /* storage unavailable */ }
   try { storage.removeItem?.(LOGOUT_KEY); } catch { /* storage unavailable */ }
 }
 
@@ -72,7 +106,9 @@ export function subscribeLateAuthSeed(listener: (json: string) => void) {
 function publishLateSeed(json: string) {
   lateSeedListeners.forEach(listener => { try { listener(json); } catch { /* One listener cannot block the next account. */ } });
 }
-function storeRecoveredAuth(apiKey: string, json: string): boolean {
+function storeRecoveredAuth(apiKey: string, recovered: string): boolean {
+  restoreDeviceId(recovered);
+  const json = withoutDeviceId(recovered);
   const key = firebaseAuthStorageKey(apiKey);
   const storage = localStore();
   if (storage) mirrorAuthUserJson(storage, apiKey, json);
@@ -199,8 +235,9 @@ export function retireAuthRestore() {
   generation++; prepareDone = true; releasePrepare?.(); preparePromise = Promise.resolve(); state('ready');
 }
 export function writeAuthVault(json: string, guard: () => void = () => {}) {
-  const value = usableAuthJson(json, activeApiKey || undefined);
-  if (!value || !nativeAuthVaultAvailable()) return;
+  const usable = usableAuthJson(json, activeApiKey || undefined);
+  if (!usable || !nativeAuthVaultAvailable()) return;
+  const value = withDeviceId(withoutDeviceId(usable));
   guard();
   automaticRetries = 0;
   const version = ++writeVersion;
@@ -286,7 +323,7 @@ async function adoptBackground(apiKey: string, json: string | null, attempt: num
   storeRecoveredAuth(apiKey, json);
   guard();
   if (hasAuthLogoutTombstone() || attempt !== generation) return;
-  publishLateSeed(json);
+  publishLateSeed(withoutDeviceId(json));
 }
 /**
  * Open sign-in immediately. A reply that is already in hand still seeds storage

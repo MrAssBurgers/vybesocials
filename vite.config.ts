@@ -100,6 +100,8 @@ export default defineConfig(({ mode }) => {
             'vendor-recharts': ['recharts'],
             'vendor-forms': ['react-hook-form', '@hookform/resolvers', 'zod'],
             'vendor-styling': ['class-variance-authority', 'clsx', 'tailwind-merge'],
+            // One icon chunk instead of ~150 sub-kilobyte files fetched one by one on launch.
+            'vendor-icons': ['lucide-react'],
             // Heavy vendors load only via dynamic import (mapbox / livekit / purchases-js).
           },
         },

@@ -69,17 +69,22 @@ function defaultSnapshot(): PushDiagnosticSnapshot {
   };
 }
 
+// Used only when storage is unavailable. A new id per call made every 15 s
+// session check look like a different device.
+let memoryDeviceId: string | null = null;
 export function getOrCreateDeviceId(): string {
   if (typeof localStorage === 'undefined') return 'server';
   try {
     let id = localStorage.getItem(DEVICE_ID_KEY);
     if (!id) {
-      id = crypto.randomUUID?.() || `dev-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      id = memoryDeviceId || crypto.randomUUID?.() || `dev-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      memoryDeviceId = id;
       localStorage.setItem(DEVICE_ID_KEY, id);
     }
     return id;
   } catch {
-    return `ephemeral-${Date.now()}`;
+    memoryDeviceId ??= `ephemeral-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    return memoryDeviceId;
   }
 }
 

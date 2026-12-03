@@ -137,7 +137,6 @@ export function useAppPreloader() {
       const authMs = native ? 700 : 1600;
       const profileMs = native ? 700 : 1600;
       const feedMs = native ? 800 : 2000;
-      const dmMs = native ? 800 : 2000;
 
       logStartupPhase('Preloader start', { os: getRuntimeOs(), ios, android, native });
       updateStatus('init', 0.4);
@@ -207,21 +206,29 @@ export function useAppPreloader() {
           });
         }
 
-        const profileResult = await withTimeout<any>(
-          db.from('profiles').select('id, user_id, username, avatar_url, bio, created_at, display_name, link_url, location, is_private, is_verified, phone_verified, interests, sensitivity_preference, language, timezone, coins_balance, onboarding_completed, first_name, last_name, tutorial_completed, tutorial_skipped, referral_inviter_id, intro_completed, badge_settings, age_verified, equipped_effect, equipped_frame, equipped_name_color, equipped_profile_theme, equipped_title, equipped_badge_id, founder_badge_seen, tracking_consent, is_premium, premium_expires_at, music_personality, last_login_date, login_streak, updated_at, crash_consent, cookie_consent, feature_on_landing, contact_discoverable, deletion_requested_at, scheduled_purge_at, date_of_birth').eq('user_id', uid).maybeSingle() as unknown as Promise<any>,
-          profileMs,
-          { data: null, error: null },
-        );
-        if (cancelled) return;
-        updateStatus('profile', 1);
-
-        const profileData = profileResult.data ?? cachedProfile;
-        const profileId = profileData?.id ?? earlyProfileId;
-        if (profileData && profileId) {
-          queryClient.setQueryData(['profile', profileId], profileData);
-          // Stories/notifications/meta continue in background — not critical for splash.
-          warmHomeCachesForProfile(queryClient, uid, profileId, profileData);
+        const applyProfile = (row: any) => {
+          const profileData = row ?? cachedProfile;
+          const profileId = profileData?.id ?? earlyProfileId;
+          if (profileData && profileId) {
+            queryClient.setQueryData(['profile', profileId], profileData);
+            // Stories/notifications/meta continue in background — not critical for splash.
+            warmHomeCachesForProfile(queryClient, uid, profileId, profileData);
+          }
+          return profileId as string | undefined;
+        };
+        const profileQuery = db.from('profiles').select('id, user_id, username, avatar_url, bio, created_at, display_name, link_url, location, is_private, is_verified, phone_verified, interests, sensitivity_preference, language, timezone, coins_balance, onboarding_completed, first_name, last_name, tutorial_completed, tutorial_skipped, referral_inviter_id, intro_completed, badge_settings, age_verified, equipped_effect, equipped_frame, equipped_name_color, equipped_profile_theme, equipped_title, equipped_badge_id, founder_badge_seen, tracking_consent, is_premium, premium_expires_at, music_personality, last_login_date, login_streak, updated_at, crash_consent, cookie_consent, feature_on_landing, contact_discoverable, deletion_requested_at, scheduled_purge_at, date_of_birth').eq('user_id', uid).maybeSingle() as unknown as Promise<any>;
+        let profileId: string | undefined;
+        if (earlyProfileId && cachedProfile?.user_id === uid) {
+          // Returning account: open with the cached profile and refresh it in
+          // the background instead of holding the splash on a network round trip.
+          profileId = applyProfile(null);
+          void profileQuery.then(result => { if (!cancelled && result?.data) applyProfile(result.data); }, () => undefined);
+        } else {
+          const profileResult = await withTimeout<any>(profileQuery, profileMs, { data: null, error: null });
+          if (cancelled) return;
+          profileId = applyProfile(profileResult.data);
         }
+        updateStatus('profile', 1);
 
         updateStatus('feed', 0.15);
         // Never block splash on feed media signing — data warm only, signing in background.
@@ -241,14 +248,9 @@ export function useAppPreloader() {
 
         updateStatus('dm', 0.2);
         if (profileId) {
-          const dmWarm = prefetchDMConversations(queryClient, profileId, uid);
-          if (native) {
-            // Home is usable without the inbox cache. Keep native cold start
-            // responsive and finish this warm-up after the shell is visible.
-            void dmWarm.catch(() => undefined);
-          } else {
-            await withTimeout(dmWarm, dmMs, undefined as void);
-          }
+          // Home is usable without the inbox cache. Finish this warm-up after
+          // the shell is visible on every platform.
+          void prefetchDMConversations(queryClient, profileId, uid).catch(() => undefined);
         }
         if (cancelled) return;
         updateStatus('dm', 1);
