@@ -1,7 +1,7 @@
 import { useState, useRef } from 'react';
 import { FollowButton } from '@/components/profile/FollowButton';
 import { motion } from 'framer-motion';
-import { Camera, Settings, Share2, MessageCircle, MoreHorizontal, Crown } from 'lucide-react';
+import { Camera, Settings, Share2, MessageCircle, MoreHorizontal, Crown, Loader2 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -99,13 +99,12 @@ export function ProfileHeroCard({
   };
 
   const handleMessage = async () => {
-    if (!profile) return;
+    if (!profile || createConversation.isPending) return;
     try {
       const conversation = await createConversation.mutateAsync({ memberIds: [profile.id] });
-      navigate(`/messages/${conversation.id}`);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to start conversation';
-      toast.error(msg);
+      navigate(`/messages/${encodeURIComponent(conversation.id)}`);
+    } catch {
+      // The mutation already shows the reason.
     }
   };
 
@@ -308,8 +307,8 @@ export function ProfileHeroCard({
               onClick={handleMessage}
               disabled={createConversation.isPending}
             >
-              <MessageCircle className="h-4 w-4" />
-              Message
+              {createConversation.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <MessageCircle className="h-4 w-4" aria-hidden />}
+              {createConversation.isPending ? 'Opening…' : 'Message'}
             </Button>
             <FriendButton userId={profile.id} size="sm" />
             <Button variant="ghost" size="icon" className="h-10 w-10 rounded-xl bg-foreground/5 hover:bg-foreground/10 flex-shrink-0" onClick={handleShare}>

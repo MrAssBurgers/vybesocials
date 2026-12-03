@@ -67,18 +67,32 @@ export function useStories(authorId?: string) {
       guard();
       const page = await listVisibleStories({ expectedOwnerUid: user!.id, expectedProfileId: profileId!,
         ...(authorId ? { authorId } : pageParam ? { cursor: pageParam } : {}) }, guard);
-      const { data: views, error } = await db.from('story_views').select('story_id').eq('viewer_id', profileId!);
+      // Only this page's stories: the viewer's full view history grows without bound.
+      const ids = [...new Set(page.stories.filter(row => row.author_id !== profileId).map(row => row.id))];
+      const chunks: string[][] = [];
+      for (let i = 0; i < ids.length; i += 30) chunks.push(ids.slice(i, i + 30));
+      const marks = await Promise.all(chunks.map(chunk => db.from('story_views').select('story_id').eq('viewer_id', profileId!).in('story_id', chunk)));
       guard();
       // View markers are cosmetic. An unavailable marker read must not widen audiences.
-      const viewed = new Set(!error ? (views || []).map(row => row.story_id) : []);
+      const viewed = new Set(marks.flatMap(({ data, error }) => !error ? (data || []).map((row: { story_id: string }) => row.story_id) : []));
       return { ...page, stories: page.stories.map(row => ({ ...row, has_viewed: row.author_id === profileId || viewed.has(row.id) })) };
     },
     getNextPageParam: page => page.nextCursor || undefined,
     enabled: ready,
     placeholderData: undefined,
-    retry: false, gcTime: 0, staleTime: 0, networkMode: 'always',
-    refetchInterval: 15_000, refetchOnMount: 'always', refetchOnWindowFocus: 'always', refetchOnReconnect: 'always',
+    // The key carries the account session, so a short cache cannot cross accounts. It
+    // lets Home show the row instantly on return while a fresh check runs.
+    retry: false, gcTime: 5 * 60_000, staleTime: 20_000, networkMode: 'always',
+    refetchInterval: 60_000, refetchOnMount: 'always', refetchOnWindowFocus: 'always', refetchOnReconnect: 'always',
   });
+  // Friends are paged by ID, not by who has a story: load every page in the
+  // background so a friend's story always shows without a "More" button.
+  const { hasNextPage, isFetchingNextPage, isError, fetchNextPage } = query;
+  const pageCount = query.data?.pages.length ?? 0;
+  useEffect(() => {
+    if (!ready || authorId || !hasNextPage || isFetchingNextPage || isError || pageCount >= 40) return;
+    void fetchNextPage();
+  }, [ready, authorId, hasNextPage, isFetchingNextPage, isError, pageCount, fetchNextPage]);
   useEffect(() => {
     if (!ready) return;
     const resume = () => { if (isStorySessionCurrent(session)) void query.refetch(); };

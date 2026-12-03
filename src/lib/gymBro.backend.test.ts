@@ -130,6 +130,25 @@ describe('fitness service boundaries',()=>{
     await expect(gymBroCoach.run(request('alice',{action:'gym',place:'ab'}))).rejects.toThrow();
     web.mockRestore();
   });
+  it('answers on OpenAI with the fitness key and falls back to Gemini when OpenAI fails',async()=>{
+    process.env.MOVE_OPENAI_API_KEY='sk-test';model.mockClear();
+    model.mockResolvedValue({content:JSON.stringify({reply:'Gemini here.'})});
+    const ok={ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({reply:'OpenAI here.'})}}]})};
+    const web=vi.spyOn(globalThis,'fetch').mockResolvedValueOnce(ok as any).mockResolvedValueOnce({ok:false,status:500,json:async()=>({})} as any);
+    const payload={action:'chat',messages:[{role:'user',content:'Tip?'}]};
+    expect(await gymBroCoach.run(request('alice',payload))).toMatchObject({reply:'OpenAI here.'});
+    const [url,init]=web.mock.calls[0];
+    expect(url).toBe('https://api.openai.com/v1/chat/completions');
+    expect((init!.headers as Record<string,string>).Authorization).toBe('Bearer sk-test');
+    expect(JSON.parse(String(init!.body)).model).toBe('gpt-5.4-mini');
+    expect(model).not.toHaveBeenCalled();
+    expect(await gymBroCoach.run(request('alice',payload))).toMatchObject({reply:'Gemini here.'});
+    expect(model).toHaveBeenCalledTimes(1);
+    web.mockResolvedValueOnce({ok:true,json:async()=>({output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({name:'Iron Works',equipment:['rower','jetpack']}),annotations:[{type:'url_citation',url:'https://ironworks.example/?utm_source=openai',title:'Iron Works'}]}]}]})} as any);
+    expect(await gymBroCoach.run(request('alice',{action:'gym',place:'Iron Works'}))).toMatchObject({equipment:['rower'],sources:[{uri:'https://ironworks.example/'}]});
+    expect(web.mock.calls.at(-1)![0]).toBe('https://api.openai.com/v1/responses');
+    web.mockRestore();delete process.env.MOVE_OPENAI_API_KEY;
+  });
   it('sends one small photo with the latest chat message only',async()=>{
     model.mockClear();
     model.mockResolvedValue({content:JSON.stringify({reply:'That is a cable machine.'})});

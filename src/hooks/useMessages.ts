@@ -17,7 +17,6 @@ import { invalidateConversationCaches } from '@/lib/invalidateConversationCaches
 import { shouldRefetchWhenEmptyOrSparse, refetchListOnMount } from '@/lib/queryRefetchPolicy';
 import { toast } from 'sonner';
 import { callSounds } from '@/lib/callSounds';
-import { normalizeToProfileId, ensureConversationReady } from '@/lib/dmMembershipRepair';
 import { markConversationReadForViewer, getSessionAuthUid } from '@/lib/markConversationRead';
 import { createDmChat } from '@/lib/firebase/chats';
 import { firebaseAuth } from '@/lib/firebase/authService';
@@ -633,48 +632,25 @@ export function useCreateConversation() {
       const myProfileId = (await resolveSessionProfileId(profile?.id)) || profile?.id;
       if (!myProfileId) throw new Error('Not authenticated');
 
-      const { data: { user: authUser } } = await firebaseAuth.getUser();
-      if (authUser?.id) {
-        await syncUserAuthIndex(authUser.id, myProfileId);
-      }
-
-      // For 1:1 DMs, use Firebase client (deterministic id + membership seed)
+      // 1:1 DMs: createDmChat already resolves both profiles, syncs the auth index,
+      // reuses an existing chat and seeds both memberships. Doing that work again here
+      // doubled the round trips and made the profile Message button feel dead.
       if (!isGroup && memberIds.length === 1) {
-        const rawOtherId = memberIds[0];
-        const otherUserId = (await normalizeToProfileId(rawOtherId)) || rawOtherId;
-
-        const conversationId = await createDmChat(otherUserId);
-        if (!conversationId) {
-          throw new Error('Failed to start conversation');
-        }
-
-        await ensureConversationReady(
-          conversationId,
-          myProfileId,
-          otherUserId,
-        );
-
-        const { data: conv } = await db
-          .from('conversations')
-          .select('*')
-          .eq('id', conversationId)
-          .maybeSingle();
-
-        if (conv) return conv;
-
-        const sortedMemberIds = [myProfileId, otherUserId].sort();
-        return {
-          id: conversationId,
-          is_group: false,
-          member_ids: sortedMemberIds,
-          name: null,
-          created_by: myProfileId,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        };
+        const otherUserId = memberIds[0];
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const conversationId = await Promise.race([
+          createDmChat(otherUserId),
+          new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('Opening the chat took too long. Please retry.')), 15000); }),
+        ]).finally(() => clearTimeout(timer));
+        if (!conversationId || conversationId.includes('/')) throw new Error('Failed to start conversation');
+        const now = new Date().toISOString();
+        return { id: conversationId, is_group: false, member_ids: [myProfileId, otherUserId].sort(), name: null,
+          created_by: myProfileId, created_at: now, updated_at: now };
       }
 
       // For group chats, use the existing multi-step approach
+      const { data: { user: authUser } } = await firebaseAuth.getUser();
+      if (authUser?.id) await syncUserAuthIndex(authUser.id, myProfileId);
       const { data: conversation, error: convError } = await db
         .from('conversations')
         .insert({
@@ -712,7 +688,7 @@ export function useCreateConversation() {
       const raw = String(error?.message || '');
       const denied = /permission|insufficient/i.test(raw);
       if (!denied) console.error('Failed to create conversation:', error);
-      toast.error(denied ? 'Could not start that chat. Try again in a moment.' : 'Could not start that conversation.');
+      toast.error(denied ? 'Could not start that chat. Try again in a moment.' : raw.includes('too long') ? raw : 'Could not start that conversation.');
     },
   });
 }

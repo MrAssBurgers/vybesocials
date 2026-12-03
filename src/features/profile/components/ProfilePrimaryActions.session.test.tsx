@@ -23,7 +23,9 @@ describe('profile action lifetime', () => {
   });
   it('prevents duplicate chat submissions while discovery is pending', () => {
     state.create.mockReturnValue(new Promise(() => {})); render(<ProfilePrimaryActions {...props} />, { wrapper });
-    fireEvent.click(screen.getByRole('button', { name: 'Chat' })); fireEvent.click(screen.getByRole('button', { name: 'Chat' })); expect(state.create).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
+    const opening = screen.getByRole('button', { name: 'Opening…' }); expect(opening).toBeDisabled();
+    fireEvent.click(opening); expect(state.create).toHaveBeenCalledTimes(1);
   });
   it('never starts a call or navigates from an old account completion', async () => {
     let finish!: (id: string) => void; state.create.mockReturnValue(new Promise(resolve => { finish = resolve; }));

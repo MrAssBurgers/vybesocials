@@ -105,14 +105,20 @@ export function ProfilePrimaryActions({
   const startGuardRef = useRef(false);
 
   const messageBusy = useRef(false);
+  const [openingChat, setOpeningChat] = useState(false);
   const handleMessage = async () => {
     if (messageBusy.current) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      guard(); messageBusy.current = true;
-      const id = await createDmChat(profile.id, guard); guard();
-      navigate(`/messages/${id}`);
+      guard(); messageBusy.current = true; setOpeningChat(true);
+      const id = await Promise.race([
+        createDmChat(profile.id, guard),
+        new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('Opening the chat took too long. Please retry.')), 15000); }),
+      ]);
+      guard();
+      navigate(`/messages/${encodeURIComponent(id)}`);
     } catch (error) { showError(error, 'Failed to open chat'); }
-    finally { try { guard(); messageBusy.current = false; } catch { /* Old route. */ } }
+    finally { clearTimeout(timer); try { guard(); messageBusy.current = false; setOpeningChat(false); } catch { /* Old route. */ } }
   };
 
   const handleShare = async () => {
@@ -170,8 +176,8 @@ export function ProfilePrimaryActions({
         <RailButton label="Camera" variant="camera" onClick={handleCamera}>
           <Camera className="h-5 w-5" />
         </RailButton>
-        <RailButton label="Chat" onClick={() => void handleMessage()}>
-          <MessageCircle className="h-5 w-5" />
+        <RailButton label={openingChat ? 'Opening…' : 'Chat'} disabled={openingChat} onClick={() => void handleMessage()}>
+          {openingChat ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : <MessageCircle className="h-5 w-5" />}
         </RailButton>
         <RailButton
           label="Call"

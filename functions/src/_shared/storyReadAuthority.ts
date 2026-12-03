@@ -50,6 +50,8 @@ export async function resolveStoryReadMedia(value: string, ownerUid: string): Pr
   } catch { return null; }
 }
 
+export const STORY_FRIENDS_PER_PAGE = 30;
+
 export async function listVisibleStoriesForViewer(db: Firestore, uid: string, raw: unknown, resolveMedia = resolveStoryReadMedia, nowMs = Date.now()) {
   const input = normalizeStoryListInput(raw, uid);
   if (!Number.isSafeInteger(nowMs) || nowMs < 0 || nowMs > 8_640_000_000_000_000) throw new HttpsError('failed-precondition', 'Story time could not be verified. Retry later.');
@@ -72,22 +74,24 @@ export async function listVisibleStoriesForViewer(db: Firestore, uid: string, ra
     else if (input.authorId) selected = [input.authorId];
     else {
       const candidates = sortedFriends.filter(id => !input.cursor || id > input.cursor);
-      const page = candidates.slice(0, input.cursor ? 10 : 9);
+      // Friends are paged by ID, not by who has a story, so pages are wide and the
+      // app loads them all in the background. Authors are checked in parallel.
+      const page = candidates.slice(0, input.cursor ? STORY_FRIENDS_PER_PAGE : STORY_FRIENDS_PER_PAGE - 1);
       selected = input.cursor ? page : [viewer.profileId, ...page];
       if (candidates.length > page.length) nextCursor = page.at(-1)!;
     }
     const identities = await Promise.all(selected.map(alias => resolveIdentity(db, tx, alias)));
     const authors = new Map<string, Identity>();
     for (const identity of identities) if (identity && (identity.uid === uid || identity.aliases.some(alias => friends.has(alias)))) authors.set(identity.profileId, identity);
-    const visible: Array<{ row: Row; ownerUid: string }> = [];
-    for (const author of authors.values()) {
+    const perAuthor = await Promise.all([...authors.values()].map(async author => {
+      const visible: Array<{ row: Row; ownerUid: string }> = [];
       const self = author.uid === uid;
       if (!self) {
         const blocks = await Promise.all([
           tx.get(db.collection('blocked_users').where('blocker_id', 'in', viewer.aliases).where('blocked_id', 'in', author.aliases).limit(1)),
           tx.get(db.collection('blocked_users').where('blocker_id', 'in', author.aliases).where('blocked_id', 'in', viewer.aliases).limit(1)),
         ]);
-        if (blocks.some(page => !page.empty)) continue;
+        if (blocks.some(page => !page.empty)) return visible;
       }
       // Filter a query by both parties. A malformed/foreign owner grant cannot
       // authorize viewing, and deleting the grant is observed on every call.
@@ -99,7 +103,7 @@ export async function listVisibleStoriesForViewer(db: Firestore, uid: string, ra
         const level = fields && typeof fields === 'object' && !Array.isArray(fields) ? fields.stories ?? 'friends' : visibility.exists ? null : 'friends';
         // A profile's explicit denial also applies to direct IDs and the feed.
         // "Everyone" never broadens the story feed beyond accepted friends.
-        if (!['friends', 'public', 'everyone'].includes(String(level)) && !(level === 'close_friends' && maySeeClose)) continue;
+        if (!['friends', 'public', 'everyone'].includes(String(level)) && !(level === 'close_friends' && maySeeClose)) return visible;
       }
       const rows = directStories ? directStories.filter(doc => doc.exists && author.aliases.includes(doc.data()!.author_id))
         : (await tx.get(db.collection('stories').where('author_id', 'in', author.aliases).where('expires_at', '>', new Date(nowMs).toISOString()).orderBy('expires_at', 'desc').limit(100))).docs;
@@ -122,7 +126,9 @@ export async function listVisibleStoriesForViewer(db: Firestore, uid: string, ra
           created_at: row.created_at, expires_at: row.expires_at, aspect_ratio: typeof row.aspect_ratio === 'number' ? row.aspect_ratio : 0.5625,
           duration: typeof row.duration === 'number' ? row.duration : null, poll_data: poll, author: authorDto, has_viewed: self } });
       }
-    }
+      return visible;
+    }));
+    const visible = perAuthor.flat();
     return { profileId: viewer.profileId, visible, nextCursor };
   });
   const stories: Row[] = [];

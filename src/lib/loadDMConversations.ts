@@ -128,8 +128,13 @@ export async function loadDMConversations(
   }
 }
 
+const reportedDmDenials = new Set<string>();
 function reportDmPermissionOnce(message: string, profileId: string) {
   warnOnce('dm-permission-denied', message);
+  // One report per account per session: the inbox reloads often, and each
+  // repeat only buried real problems in the bug log.
+  if (reportedDmDenials.has(profileId)) return;
+  reportedDmDenials.add(profileId);
   void reportAppCrash({
     error: message,
     source: 'dm_conversations',
@@ -251,6 +256,9 @@ async function loadDMConversationsOnce(
     // exists. Querying by the auth UID only produced permission errors, crash
     // reports and a wasted index-sync call on every page, so the inbox is empty.
     if (profile?.user_id !== authUid) return { data: [], error: null, profileId };
+    // A brand-new account has no chats, and its account binding and index are still
+    // being set up, so every DM read was denied during onboarding.
+    if (profile.onboarding_completed === false) return { data: [], error: null, profileId: profile.id };
     const effectiveProfileId = profile.id;
     if (profile?.user_id === authUid) setCachedProfile({ ...profile, username: profile.username || '', display_name: profile.display_name || null, avatar_url: profile.avatar_url || null });
 

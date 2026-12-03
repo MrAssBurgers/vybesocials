@@ -37,7 +37,7 @@ export const StoriesBar = memo(function StoriesBar({
   const { user, profile, loading: authLoading } = useAuth();
   const { isGuest } = useIsGuest();
   const canCreateStory = !authLoading && !!user;
-  const { data: storyGroups, isError, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useStories();
+  const { data: storyGroups, isError, refetch } = useStories();
   const storySession = useReportAccountSession();
   useEffect(() => { setSelectedGroupIndex(null); setShowCreator(false); }, [storySession.uid, storySession.epoch]);
   const createStory = useCreateStory();
@@ -179,9 +179,6 @@ export const StoriesBar = memo(function StoriesBar({
             />
           );
         })}
-        {!isError && hasNextPage && <Button variant="outline" className="shrink-0 self-center" disabled={isFetchingNextPage} onClick={() => { void fetchNextPage(); }}>
-          {isFetchingNextPage ? 'Loading stories…' : 'More stories'}
-        </Button>}
       </div>
 
       <AnimatePresence>

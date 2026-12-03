@@ -237,11 +237,6 @@ function enqueueReport(bug: DetectedBug) {
 
   if (getConsentState() === false) return;
 
-  // Always surface permission / DM failures in the error monitor.
-  if (/permission denied|\[DM\]/i.test(bug.message)) {
-    reportedKeys.delete(key);
-  }
-
   reportQueue.push(bug);
   if (flushTimer) clearTimeout(flushTimer);
   flushTimer = setTimeout(flushReports, 2000);
@@ -256,6 +251,9 @@ function classifyHttpError(status: number, url: string, body?: string): Detected
     firebaseHosts.some((host) => url.includes(host));
   if (!isAppRequest) return null;
   if (shouldIgnoreUrl(url)) return null;
+  // A reward held for reconciliation is a known server state the claim UI
+  // already explains; reporting it on every visit only buried real bugs.
+  if (status === 400 && url.includes('/claimChallengeReward') && /needs reconciliation/i.test(body || '')) return null;
 
   const shortUrl = url.replace(window.location.origin, '').split('?')[0];
   const errorSnippet = body?.substring(0, 200) || '';

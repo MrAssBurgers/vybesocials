@@ -1,3 +1,22 @@
+## December 3, 2026 - OpenAI for Fitness, stories, profile Message, bug-report floods (local, not published)
+
+Changes
+- Fitness AI (`gymBroCoach`: chat, photos, plan, gym lookup) runs on OpenAI `gpt-5.4-mini` via the new `MOVE_OPENAI_API_KEY` secret (version 1, set from the owner's key; not stored in any file). Gemini is an automatic fallback (`functions/src/_shared/moveOpenAi.ts`). Gym lookup uses the OpenAI Responses `web_search` tool and keeps its source links. The existing `OPENAI_API_KEY` (moderation, speech) is unchanged.
+- Stories: the server paged friends 9-10 at a time by ID whether or not they had a story, so friends with stories hid behind "More stories". Pages are now 30 friends, checked in parallel, and the app loads every page in the background. The button is gone. View markers are read only for the stories on screen (previously the viewer's entire view history on every page). There's a 5-minute session-keyed cache, a 20 s stale time and a 60 s refresh.
+- Profile Message/Chat: the profile hero now uses a single `createDmChat` (it was duplicating every step). The account-index callable runs once per session. Existing-chat discovery checks memberships in parallel batches (it was 2 sequential reads per chat). Both buttons show "Opening…" with a 15 s limit.
+- Bug reports: `useAutoBugReporter` no longer bypasses its once-per-session dedupe for "[DM]"/"permission denied", which was the flood source. The reward "needs reconciliation" 400 is not reported. DM inbox loading is skipped while `onboarding_completed === false`. DM denial crash reports are once per profile per session.
+
+Checks
+- Lint, app and functions typechecks, build, full tests (581 files passed). New tests for the OpenAI path and fallback, story auto-paging and page-scoped view markers, and the Chat "Opening…" state.
+
+Not verified
+- Signed-in flows on the live site. The inbox "people jumping back up" glitch was not reproduced; it needs exact steps or a screen recording.
+
+Next
+1. Publish when asked: deploy `gymBroCoach` and `listVisibleStories`, then Hosting.
+2. Reproduce the inbox reordering on a phone.
+3. Earlier items: VAPID secret, feed lease, reward record review, reconcile repo vs live Firestore rules, fix Creator Platform Rules QA.
+
 ## December 3, 2026 - Published: Fitness open to everyone as a beta, Android smoothness
 
 Changes

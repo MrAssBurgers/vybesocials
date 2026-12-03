@@ -228,32 +228,32 @@ export async function findExistingDmBetweenProfiles(
   const deterministicId = sorted.join('_');
   if (await getConversationDoc(deterministicId)) return deterministicId;
 
-  const otherIds = await resolveAuthorIds(otherProfileId);
-  const myIds = await resolveAuthorIds(myProfileId);
+  const [otherIds, myIds] = await Promise.all([resolveAuthorIds(otherProfileId), resolveAuthorIds(myProfileId)]);
   const otherSet = new Set(otherIds);
-
-  for (const viewerId of myIds) {
-    const memberships = await getDocuments<Record<string, unknown>>('conversation_members', [
-      where('user_id', '==', viewerId),
-    ]);
-    for (const m of memberships) {
-      const cid = String(m.conversation_id || '');
-      if (!cid) continue;
-      try {
-        const conv = await getConversationDoc<Record<string, unknown>>(cid);
-        if (conv?.is_group) continue;
-
-        const members = await getDocuments<Record<string, unknown>>('conversation_members', [
-          where('conversation_id', '==', cid),
-        ]);
-        const memberIds = members.map((row) => String(row.user_id || '')).filter(Boolean);
-        const hasOther = memberIds.some((mid) => otherSet.has(mid));
-        const hasMe = memberIds.some((mid) => myIds.includes(mid));
-        if (hasOther && hasMe && memberIds.length <= 2) return cid;
-      } catch {
-        // Legacy membership queries can fail when user is not yet a participant.
-      }
+  // Checked in parallel batches: one round trip after another per chat made
+  // "Message" on a new person's profile stall for many seconds.
+  const membershipLists = await Promise.all(myIds.map(viewerId =>
+    getDocuments<Record<string, unknown>>('conversation_members', [where('user_id', '==', viewerId)]).catch(() => [])));
+  const candidates = [...new Set(membershipLists.flat().map(m => String(m.conversation_id || '')).filter(Boolean))];
+  const isPair = async (cid: string) => {
+    try {
+      const [conv, members] = await Promise.all([
+        getConversationDoc<Record<string, unknown>>(cid),
+        getDocuments<Record<string, unknown>>('conversation_members', [where('conversation_id', '==', cid)]),
+      ]);
+      if (!conv || conv.is_group) return false;
+      const memberIds = members.map((row) => String(row.user_id || '')).filter(Boolean);
+      return memberIds.length <= 2 && memberIds.some((mid) => otherSet.has(mid)) && memberIds.some((mid) => myIds.includes(mid));
+    } catch {
+      // Legacy membership queries can fail when user is not yet a participant.
+      return false;
     }
+  };
+  for (let i = 0; i < candidates.length; i += 12) {
+    const batch = candidates.slice(i, i + 12);
+    const hits = await Promise.all(batch.map(isPair));
+    const found = batch.find((_, index) => hits[index]);
+    if (found) return found;
   }
   return null;
 }

@@ -8,7 +8,7 @@ vi.mock('./useReportAccountSession', () => ({ useReportAccountSession: () => sta
 vi.mock('@/lib/reportModerationService', () => ({ reportAccountSnapshot: () => state.session, reportAccountGuard: (uid: string) => {
   const epoch = state.session.epoch; return () => { if (!uid || state.session.uid !== uid || state.session.epoch !== epoch) throw new Error('Account changed'); };
 } }));
-vi.mock('@/lib/firebase', () => ({ db: { from: () => ({ select: () => ({ eq: state.views }) }) } }));
+vi.mock('@/lib/firebase', () => ({ db: { from: () => ({ select: () => ({ eq: (...a: unknown[]) => ({ in: (...b: unknown[]) => state.views(...a, ...b) }) }) }) } }));
 vi.mock('@/hooks/useAuthProfileId', () => ({ useAuthProfileId: () => `p-${state.uiUid}` }));
 vi.mock('@/lib/resolveSessionProfileId', () => ({ resolveStoryAuthorProfileId: vi.fn() }));
 vi.mock('@/lib/storyPublishService', () => ({ publishStory: vi.fn() }));
@@ -50,9 +50,10 @@ describe('current audience story reads', () => {
   it('continues past an empty author page and deduplicates stories across pages', async () => {
     state.read.mockResolvedValueOnce({ stories: [], nextCursor: 'next' }).mockResolvedValueOnce({ stories: [story, story], nextCursor: null });
     const { wrapper } = fixture(); const { result } = renderHook(() => useStories(), { wrapper });
-    await waitFor(() => expect(result.current.hasNextPage).toBe(true)); expect(result.current.data).toEqual([]);
-    await act(async () => { await result.current.fetchNextPage(); }); await waitFor(() => expect(result.current.data[0]?.stories).toHaveLength(1));
+    // The next page loads on its own: no "More stories" tap needed.
+    await waitFor(() => expect(result.current.data[0]?.stories).toHaveLength(1));
     expect(state.read.mock.calls[1][0]).toMatchObject({ cursor: 'next' });
+    expect(state.views).toHaveBeenLastCalledWith('viewer_id', 'p-alice', 'story_id', ['story']);
   });
   it('requires a fresh exact-ID response before exposing even a same-session cached viewer image', async () => {
     const { wrapper, client } = fixture(); client.setQueryData(['visible-story', 'story', 'p-alice', 'alice', 1], story);

@@ -244,10 +244,10 @@ describe('server-authorized story audience', () => {
     rows.set('profiles/collision', { user_id: 'bob-profile' }); expect((await list()).stories).toEqual([]);
   });
   it('paginates authors even when one page has no stories and does not accept cursor as authority', async () => {
-    for (let i = 0; i < 22; i++) addAuthor(`friend-${String(i).padStart(2, '0')}`);
-    addStory('last', 'friend-21-profile');
-    const first = await list(); expect(first.stories).toEqual([]); expect(first.nextCursor).toBe('friend-08-profile');
-    const second = await list({ cursor: first.nextCursor }); expect(second.stories).toEqual([]); expect(second.nextCursor).toBe('friend-18-profile');
+    for (let i = 0; i < 62; i++) addAuthor(`friend-${String(i).padStart(2, '0')}`);
+    addStory('last', 'friend-61-profile');
+    const first = await list(); expect(first.stories).toEqual([]); expect(first.nextCursor).toBe('friend-28-profile');
+    const second = await list({ cursor: first.nextCursor }); expect(second.stories).toEqual([]); expect(second.nextCursor).toBe('friend-58-profile');
     const third = await list({ cursor: second.nextCursor }); expect(third.stories.map(row => row.id)).toEqual(['last']); expect(third.nextCursor).toBeNull();
     await expect(list({ cursor: 'friend', authorId: 'bob' })).rejects.toMatchObject({ code: 'invalid-argument' });
   });
