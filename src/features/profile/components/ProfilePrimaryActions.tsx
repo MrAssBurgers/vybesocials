@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
   Camera,
@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { createDmChat } from '@/lib/firebase/chats';
-import { openDirectChatId } from '@/lib/openDirectChat';
+import { findDirectChatId, openDirectChatId } from '@/lib/openDirectChat';
 import { useProfileAccount } from '@/hooks/useProfileAccount';
 import { profileFriendshipAction } from '@/lib/profileFriendshipAction';
 import { isReportSessionError } from '@/lib/reportModerationService';
@@ -105,17 +105,40 @@ export function ProfilePrimaryActions({
   const [isStarting, setIsStarting] = useState<CallType | null>(null);
   const startGuardRef = useRef(false);
 
+  const myProfileId = actor.ready ? actor.profile?.id ?? null : null;
+  // Look the chat up while the profile is on screen, so tapping Chat can navigate at once.
+  const dmLookup = useQuery({
+    queryKey: ['profile-dm-id', actor.session.uid, actor.session.epoch, myProfileId, profile.id],
+    queryFn: () => findDirectChatId(profile.id, myProfileId!, actor.user!.id, actor.guard),
+    enabled: mode === 'friend' && !!myProfileId && !!actor.user?.id && myProfileId !== profile.id,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
   const messageBusy = useRef(false);
   const [openingChat, setOpeningChat] = useState(false);
   const handleMessage = async () => {
     if (messageBusy.current) return;
+    if (!actor.ready || !actor.profile?.id) {
+      // Used to fail silently here, which made the button look dead while the
+      // signed-in profile was still loading.
+      toast.message('Your profile is still loading. Try again in a moment.');
+      return;
+    }
     try {
-      guard(); messageBusy.current = true; setOpeningChat(true);
-      const id = await openDirectChatId(profile.id, actor.profile?.id, guard);
+      guard();
+      const known = dmLookup.data;
+      if (known) { navigate(`/messages/${encodeURIComponent(known)}`); return; }
+      messageBusy.current = true; setOpeningChat(true);
+      const id = await openDirectChatId(profile.id, actor.profile.id, guard);
       guard();
       navigate(`/messages/${encodeURIComponent(id)}`);
     } catch (error) { showError(error, 'Failed to open chat'); }
-    finally { try { guard(); messageBusy.current = false; setOpeningChat(false); } catch { /* Old route. */ } }
+    finally {
+      // Always release the lock: if the account or route changed mid-open, a lock
+      // left set kept the button disabled on "Opening…" for good.
+      messageBusy.current = false;
+      if (mounted.current) setOpeningChat(false);
+    }
   };
 
   const handleShare = async () => {

@@ -1,3 +1,16 @@
+## December 4, 2026 - Profile Message (Chat) button: fast and never silent (branch `claude/project-thread-xer9u4`, not published)
+
+Cause
+- `ProfilePrimaryActions` refused the tap while the signed-in profile was loading, and `showError` swallowed that error, so the button did nothing.
+- After the tap, `createDmChat` resolved both profiles, synced the auth index, then scanned every membership for an existing chat; only after a 4 s budget did it fall back to the deterministic id.
+- If the account or route changed mid-open, the `finally` guard threw before releasing the lock, leaving the button disabled on "Opening…".
+
+Fix
+- The profile now looks the chat up read-only while it is on screen (`findDirectChatId`: deterministic doc, else auth-index sync + membership scan, else the deterministic id; no writes). Tapping Chat navigates at once when that answer is in.
+- `openDirectChatId` returns the deterministic chat as soon as one read confirms it exists (discovery still repairs memberships in the background) and its budget dropped to 2.5 s.
+- Not-ready taps show "Your profile is still loading. Try again in a moment." The lock is always released.
+- Checks: typecheck, app build, 104 tests across the DM/profile suites. Not verified on a device.
+
 ## December 3, 2026 - Published afeedfea: caption translation fix, plain coach replies
 
 Publish
