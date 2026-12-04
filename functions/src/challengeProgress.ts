@@ -5,6 +5,21 @@ import { consumeChallengeReward, reconcileChallenge, rewardDocumentId, type Prog
 import { currentTokenAccount, tokenAccountTransaction, type TokenAccountContext } from './_shared/tokenAccountAdmission.js';
 import { resolveTokenActor } from './_shared/tokenMarketplaceAuthority.js';
 import { assertTokenActor } from './_shared/tokenCreditAuthority.js';
+import { TOKEN_LEDGER_OWNER } from './_shared/tokenLedgerOwnership.js';
+import { resolveProfileId } from './_shared/friendship.js';
+
+/**
+ * The account-bound ledger (durable owner record + per-row account stamps) is a staged cutover that
+ * has not been released for existing accounts. Accounts that already have a ledger owner record use it;
+ * every other account keeps the unbound legacy actor that challenges used before (December 4, 2026:
+ * releasing the bound path early made sync fail for every account with challenge history).
+ */
+async function challengeActor(authUid: string, token: Record<string, unknown>): Promise<ChallengeActor> {
+  if ((await db.collection(TOKEN_LEDGER_OWNER).doc(authUid).get()).exists) {
+    return resolveTokenActor(db, authUid, await currentTokenAccount(authUid, token));
+  }
+  return { authUid, profileId: await resolveProfileId(authUid) };
+}
 
 const SYNC_COOLDOWN_MS = 60_000;
 
@@ -46,7 +61,7 @@ export const incrementChallengeProgress = onCall({ region: 'us-central1' }, asyn
   const authUid = requireAuth(request);
   enforceRateLimit(await rateLimit(`challenge-sync:${authUid}`, 6, 60));
   // No client user/challenge/increment/counter can grant progress or rewards.
-  const actor = await resolveTokenActor(db, authUid, await currentTokenAccount(authUid, request.auth!.token));
+  const actor = await challengeActor(authUid, request.auth!.token);
   const result = await syncChallenges(actor);
   return { ok: true, matched: result.changes.length, ...result };
 });
@@ -54,12 +69,12 @@ export const incrementChallengeProgress = onCall({ region: 'us-central1' }, asyn
 export const syncMyChallengeProgress = onCall({ region: 'us-central1' }, async request => {
   const authUid = requireAuth(request);
   enforceRateLimit(await rateLimit(`challenge-sync:${authUid}`, 6, 60));
-  const actor = await resolveTokenActor(db, authUid, await currentTokenAccount(authUid, request.auth!.token));
+  const actor = await challengeActor(authUid, request.auth!.token);
   const force = (request.data as Record<string, unknown> | undefined)?.force === true;
   const syncedAt = new Date().toISOString();
   const metaRef = db.collection('_challenge_sync_meta').doc(authUid);
   const meta = (await metaRef.get()).data();
-  const lastSyncAt = meta?.auth_created_at_ms === actor.account?.createdAtMs ? meta?.last_sync_at : null;
+  const lastSyncAt = (meta?.auth_created_at_ms ?? null) === (actor.account?.createdAtMs ?? null) ? meta?.last_sync_at : null;
   if (!force && typeof lastSyncAt === 'string' && Date.now() - Date.parse(lastSyncAt) < SYNC_COOLDOWN_MS) {
     return { ok: true, skipped_cooldown: true, synced: 0, synced_at: syncedAt, last_sync_at: lastSyncAt,
       changes: [], newly_completed: [], pending_reconciliation: [] };
@@ -68,7 +83,7 @@ export const syncMyChallengeProgress = onCall({ region: 'us-central1' }, async r
   const result = await syncChallenges(actor);
   await tokenAccountTransaction(db, actor, async tx => {
     await assertTokenActor(tx, db, actor);
-    tx.set(metaRef, { user_id: authUid, auth_created_at_ms: actor.account!.createdAtMs, last_sync_at: syncedAt, updated_at: syncedAt }, { merge: true });
+    tx.set(metaRef, { user_id: authUid, auth_created_at_ms: actor.account?.createdAtMs ?? null, last_sync_at: syncedAt, updated_at: syncedAt }, { merge: true });
   });
   return { ok: true, skipped_cooldown: false, synced_at: syncedAt, ...result };
 });
@@ -79,7 +94,7 @@ export const claimChallengeReward = onCall(
     const authUid = requireAuth(request);
     enforceRateLimit(await rateLimit(`challenge-claim:${authUid}`, 30, 60));
     const rewardId = rewardDocumentId((request.data as Record<string, unknown> | undefined)?.p_reward_id);
-    const actor = await resolveTokenActor(db, authUid, await currentTokenAccount(authUid, request.auth!.token));
+    const actor = await challengeActor(authUid, request.auth!.token);
     const result = await consumeChallengeReward(db, actor, rewardId);
     // Only the transaction winner runs this best-effort legacy score hook.
     // It is not the authority for XP, badges, or claiming the reward again.
