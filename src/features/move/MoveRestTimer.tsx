@@ -84,6 +84,9 @@ export function MoveRestTimer({ timer, onChange, onNextSet, label = 'Rest', acti
             </linearGradient>
           </defs>
           <circle className="move-rest__track" cx="60" cy="60" r="52" />
+          {/* A soft wider ring for the glow: a blur filter here is drawn as a square layer on Android and leaves a seam. */}
+          <circle className="move-rest__glow" cx="60" cy="60" r="52" pathLength="100" stroke="url(#move-rest-grad)"
+            strokeDasharray="100" strokeDashoffset={100 * (1 - share)} transform="rotate(-90 60 60)" />
           <circle className="move-rest__arc" cx="60" cy="60" r="52" pathLength="100" stroke="url(#move-rest-grad)"
             strokeDasharray="100" strokeDashoffset={100 * (1 - share)}
             transform="rotate(-90 60 60)" />

@@ -14,7 +14,8 @@
 }
 
 .move-rest__dial > * { grid-area: 1 / 1; }
-.move-rest__dial svg { inline-size: 100%; }
+.move-rest__dial svg { inline-size: 100%; overflow: visible; }
+.move-rest__glow { stroke: transparent; stroke-width: 0; fill: none; }
 
 .move-rest__track,
 .move-rest__arc {
