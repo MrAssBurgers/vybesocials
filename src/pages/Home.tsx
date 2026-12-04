@@ -319,7 +319,8 @@ export default function HomePage({ isInviteMode = false }: HomePageProps) {
 
     let cancelled = false;
     void (async () => {
-      const fresh = await refreshProfile();
+      // Joins the startup profile check when it is still running (one request per open).
+      const fresh = await refreshProfile({ reuseStartupCheck: true });
       if (cancelled || !fresh) return;
 
       if (fresh.onboarding_completed !== false) return;

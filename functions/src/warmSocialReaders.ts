@@ -8,7 +8,11 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
  * One warm instance serves up to 40 people at once (concurrency 40).
  */
 // gymBroCoach added December 3, 2026 (owner decision): a cold coach made the first web lookup take ~28 s.
-export const warmedReaders = ['readPostComments', 'readPostCommentCounts', 'readSocialFeed', 'readSocialPostList', 'gymBroCoach'] as const;
+// ensureAccountProfile added December 4, 2026: every app open confirms the profile through it.
+// Cold, it booted in ~3.1 s (signed-out ping) before its transaction even started, which held
+// returning users on "Loading your profile". The signed-out ping stops at requireAuth, before the
+// rate limit, so it reads and writes nothing.
+export const warmedReaders = ['readPostComments', 'readPostCommentCounts', 'readSocialFeed', 'readSocialPostList', 'gymBroCoach', 'ensureAccountProfile'] as const;
 
 export function readerUrl(project: string, name: string) {
   return `https://us-central1-${project}.cloudfunctions.net/${name}`;

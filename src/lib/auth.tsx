@@ -6,6 +6,7 @@ import { profileAccountGuard, withProfileSetupDeadline, profileSetupFailure } fr
 import { reportAccountSnapshot } from '@/lib/reportModerationService';
 import { useReportAccountSession } from '@/hooks/useReportAccountSession';
 import type { ProfileSetupError } from '@/lib/accountProfileService';
+import { authCreatedAtMs, clearConfirmedProfileSnapshot, readConfirmedProfileSnapshot, saveConfirmedProfileSnapshot } from '@/lib/confirmedProfileSnapshot';
 import { setCachedProfile, setCachedCurrentProfile, clearCachedCurrentProfile, clearProfileCache, setActiveAuthUserId, stripStaleOnboardingFlagFromDisk } from '@/lib/profileCache';
 import { clearCachedUserLevel } from '@/lib/userLevelCache';
 import { prefetchDMConversationsFromNav } from '@/lib/loadDMConversations';
@@ -141,7 +142,8 @@ interface AuthContextType {
   resendVerification: (email: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
   updateProfile: (updates: Partial<Profile>) => Promise<{ error: Error | null }>;
-  refreshProfile: () => Promise<Profile | null | undefined>;
+  /** `reuseStartupCheck` joins this account's in-flight startup check instead of starting another. */
+  refreshProfile: (options?: { reuseStartupCheck?: boolean }) => Promise<Profile | null | undefined>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -222,6 +224,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const bootstrapUserRef = useRef<string | null>(null);
   const bootstrapRetryRef = useRef<string | null>(null);
   const bootstrapRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const bootstrapFlightRef = useRef<{ key: string; promise: Promise<Profile | null> } | null>(null);
   const authAttempts = useRef(createAuthAttemptController(tokenAccountSnapshot, {
     begin: beginLoginApprovalCheck, end: endLoginApprovalCheck,
   })).current;
@@ -370,6 +373,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               setUser(null);
               setProfile(null);
               clearProfileCache();
+              clearConfirmedProfileSnapshot();
             } else {
               console.warn('Token refresh will retry:', error.message);
               retry();
@@ -399,6 +403,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSetupState({ ...profileScopeRef.current, loading: false, error: null });
     resetSessionProfileMemo();
     persistCurrentProfile(confirmed, guard);
+    saveConfirmedProfileSnapshot(confirmed, userId, authCreatedAtMs(getFirebaseAuth()?.currentUser, userId));
     void checkBanStatus(confirmed.id, guard);
     subscribeToBanChanges(confirmed.id, guard);
     return confirmed;
@@ -468,6 +473,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // A rate limit or dropped connection must not forget a profile this session already confirmed.
       const preserve = transient && confirmedHere;
       if (!preserve) { profileScopeRef.current = null; setProfile(null); }
+      // An ownership/permission answer retires the startup snapshot; a dropped
+      // connection does not, so the next open can still start at once.
+      if (!transient) clearConfirmedProfileSnapshot();
       // Keep brief network recovery continuous, but a full deadline must
       // expose recovery controls immediately instead of extending the spinner.
       const recovering = retryScheduled && failureCode !== 'deadline-exceeded';
@@ -486,12 +494,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // request. Explicit refresh/recovery still run their own checked attempts.
     if (bootstrapUserRef.current === key) return;
     bootstrapUserRef.current = key;
+    seedConfirmedSnapshot(userId, guard);
     const lifetime = providerLifetimeRef.current;
+    let settle!: (value: Profile | null) => void;
+    const flight = { key, promise: new Promise<Profile | null>(resolve => { settle = resolve; }) };
+    bootstrapFlightRef.current = flight;
+    const done = (value: Profile | null) => {
+      if (bootstrapFlightRef.current === flight) bootstrapFlightRef.current = null;
+      settle(value);
+    };
     queueMicrotask(() => {
-      if (!mountedRef.current || lifetime !== providerLifetimeRef.current) return;
-      try { guard(); } catch { return; }
-      void fetchProfile(userId, 0, guard);
+      if (!mountedRef.current || lifetime !== providerLifetimeRef.current) return done(null);
+      try { guard(); } catch { return done(null); }
+      void fetchProfile(userId, 0, guard).then(done, () => done(null));
     });
+  };
+
+  /**
+   * A returning account opens from its last confirmed profile while the checked
+   * bootstrap runs. The snapshot must match this exact UID and Auth account
+   * creation time and have finished onboarding. A transient failure keeps it
+   * (same rule as a profile confirmed earlier this session); a definitive
+   * rejection clears it and shows setup recovery.
+   */
+  const seedConfirmedSnapshot = (userId: string, guard: () => void) => {
+    try { guard(); } catch { return; }
+    const epoch = reportAccountSnapshot().epoch;
+    if (profileScopeRef.current?.uid === userId && profileScopeRef.current.epoch === epoch) return;
+    const snapshot = readConfirmedProfileSnapshot<Profile>(userId, authCreatedAtMs(getFirebaseAuth()?.currentUser, userId));
+    if (!snapshot) return;
+    profileScopeRef.current = { uid: userId, epoch };
+    setProfile(snapshot);
+    void checkBanStatus(snapshot.id, guard);
   };
 
   /** Drop local session while a login-approval challenge is pending (tokens must not unlock the app). */
@@ -1017,6 +1051,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           } else {
             setProfile(null);
             clearProfileCache();
+            clearConfirmedProfileSnapshot();
           }
           clearOAuthRedirectPending();
           authInitializedRef.current = true;
@@ -1067,6 +1102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             setUser(null);
             setProfile(null);
             clearProfileCache();
+            clearConfirmedProfileSnapshot();
           } else {
             logEvent('auth', 'Session refresh pending — keeping stored token (offline/slow network)');
             hydrateCachedProfile();
@@ -1375,14 +1411,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const confirmed = { ...ownProfile, ...updates, ...(updates.username !== undefined ? { username: normalizeUsername(String(updates.username)) } : {}) };
       setProfile(confirmed);
       persistCurrentProfile(confirmed, guard);
+      saveConfirmedProfileSnapshot(confirmed, user.id, authCreatedAtMs(getFirebaseAuth()?.currentUser, user.id));
       const qc = (window as any).__REACT_QUERY_CLIENT__;
       for (const key of ['profile', 'profile-by-id', 'user-profile', 'profiles']) void qc?.invalidateQueries({ queryKey: [key] });
       return { error: null };
     } catch (error) { return { error: error as Error }; }
   };
 
-  const refreshProfile = async () => {
+  const refreshProfile = async (options?: { reuseStartupCheck?: boolean }) => {
     if (!user?.id) return null;
+    const flight = bootstrapFlightRef.current;
+    if (options?.reuseStartupCheck && flight && flight.key === `${user.id}:${reportAccountSnapshot().epoch}`) {
+      // Home's first-visit check would otherwise replace the startup check,
+      // send a second setup request and cancel its bounded retries.
+      return flight.promise;
+    }
     return fetchProfile(user.id, 0, profileAccountGuard(user.id), 'ensure', undefined, true);
   };
   const retryProfileSetup = async () => { if (user?.id) await fetchProfile(user.id, 0, profileAccountGuard(user.id)); };
@@ -1414,7 +1457,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       resendVerification: (email: string) => apiRef.current.resendVerification(email),
       signOut: () => apiRef.current.signOut(),
       updateProfile: (updates: Partial<Profile>) => apiRef.current.updateProfile(updates),
-      refreshProfile: () => apiRef.current.refreshProfile(),
+      refreshProfile: (options?: { reuseStartupCheck?: boolean }) => apiRef.current.refreshProfile(options),
       retryProfileSetup: () => apiRef.current.retryProfileSetup(),
       recoverProfileSetup: () => apiRef.current.recoverProfileSetup(),
     }),

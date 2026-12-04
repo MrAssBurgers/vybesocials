@@ -354,6 +354,85 @@ describe('AuthProvider checked profile setup', () => {
     expect(state.currentCache).not.toHaveBeenCalled();
   });
 
+  describe('returning account startup snapshot', () => {
+    const CREATED = '2025-01-02T03:04:05.000Z';
+    const signedIn = (uid: string, creationTime = CREATED) => { state.firebaseUser = { uid, metadata: { creationTime } } as unknown as { uid: string }; };
+    const storeSnapshot = (uid: string, row: Record<string, unknown>, extra: Record<string, unknown> = {}) => localStorage.setItem('vybe-confirmed-profile-v1', JSON.stringify({
+      v: 1, uid, auth_created_at_ms: Date.parse(CREATED), saved_at_ms: Date.now(), profile: row, ...extra,
+    }));
+
+    it('opens at once from the confirmed snapshot while a slow check runs, then takes the confirmed reply', async () => {
+      storeSnapshot('alice', profile('alice', 'snapshot-alice'));
+      const slow = deferred<ReturnType<typeof profile>>(); state.ensure.mockReturnValue(slow.promise);
+      signedIn('alice'); mount(); await switchAccount('alice', 'INITIAL_SESSION');
+      // No "Loading your profile" wait: the profile is there before the server answers.
+      expect(current.profile?.username).toBe('snapshot-alice');
+      expect(current.profileSetupError).toBeNull();
+      await waitFor(() => expect(state.ensure).toHaveBeenCalledOnce());
+      // Home's first-visit check joins the running startup check instead of sending another.
+      let joined!: Promise<unknown>;
+      act(() => { joined = current.refreshProfile({ reuseStartupCheck: true }); });
+      await act(async () => slow.resolve(profile('alice', 'confirmed-alice')));
+      await expect(joined).resolves.toMatchObject({ username: 'confirmed-alice' });
+      expect(current.profile?.username).toBe('confirmed-alice');
+      expect(state.ensure).toHaveBeenCalledOnce();
+      expect(JSON.parse(localStorage.getItem('vybe-confirmed-profile-v1')!).profile.username).toBe('confirmed-alice');
+    });
+
+    it('keeps the snapshot open and signed in when the check hangs past its deadline', async () => {
+      vi.useFakeTimers();
+      storeSnapshot('alice', profile('alice', 'snapshot-alice'));
+      state.ensure.mockReturnValue(new Promise(() => {}));
+      signedIn('alice'); mount(); await switchAccount('alice', 'INITIAL_SESSION');
+      expect(current.profile?.username).toBe('snapshot-alice');
+      await act(async () => { await vi.advanceTimersByTimeAsync(15_001); });
+      expect(current.user?.id).toBe('alice'); expect(current.profile?.username).toBe('snapshot-alice');
+      expect(current.profileSetupError).toBeNull();
+      expect(localStorage.getItem('vybe-confirmed-profile-v1')).not.toBeNull();
+    });
+
+    it('keeps the snapshot through a network failure', async () => {
+      storeSnapshot('alice', profile('alice', 'snapshot-alice'));
+      state.ensure.mockRejectedValue({ code: 'functions/unavailable', message: 'offline' });
+      signedIn('alice'); mount(); await switchAccount('alice', 'INITIAL_SESSION');
+      await waitFor(() => expect(state.ensure).toHaveBeenCalled());
+      await waitFor(() => expect(current.profileSetupLoading).toBe(false), { timeout: 6000 });
+      expect(current.profile?.username).toBe('snapshot-alice'); expect(current.profileSetupError).toBeNull();
+    }, 10_000);
+
+    it('clears the snapshot and shows setup recovery when the server rejects ownership', async () => {
+      storeSnapshot('alice', profile('alice', 'snapshot-alice'));
+      state.ensure.mockRejectedValue({ name: 'failed-precondition', details: { reason: 'profile-recovery-required', recoveryAvailable: true } });
+      signedIn('alice'); mount(); await switchAccount('alice', 'INITIAL_SESSION');
+      await waitFor(() => expect(current.profileSetupError).not.toBeNull());
+      expect(current.profile).toBeNull(); expect(current.user?.id).toBe('alice');
+      expect(localStorage.getItem('vybe-confirmed-profile-v1')).toBeNull();
+    });
+
+    it.each([
+      ['another account', () => storeSnapshot('bob', profile('bob', 'snapshot-bob'), { uid: 'bob' })],
+      ['a reused UID (different Auth creation time)', () => storeSnapshot('alice', profile('alice', 'snapshot-alice'), { auth_created_at_ms: Date.parse(CREATED) - 1000 })],
+      ['unfinished onboarding', () => storeSnapshot('alice', { ...profile('alice', 'snapshot-alice'), onboarding_completed: false })],
+      ['an old snapshot', () => storeSnapshot('alice', profile('alice', 'snapshot-alice'), { saved_at_ms: Date.now() - 31 * 24 * 60 * 60 * 1000 })],
+    ])('waits for the checked profile instead of using %s', async (_name, setup) => {
+      setup();
+      const slow = deferred<ReturnType<typeof profile>>(); state.ensure.mockReturnValue(slow.promise);
+      signedIn('alice'); mount(); await switchAccount('alice', 'INITIAL_SESSION');
+      expect(current.profile).toBeNull(); expect(current.profileSetupLoading).toBe(true);
+      await act(async () => slow.resolve(profile('alice', 'confirmed-alice')));
+      expect(current.profile?.username).toBe('confirmed-alice');
+    });
+
+    it('saves a confirmed profile without private details for the next open', async () => {
+      state.ensure.mockResolvedValue({ ...profile('alice', 'confirmed-alice'), date_of_birth: '2000-01-01', email: 'alice@example.test' });
+      signedIn('alice'); mount(); await switchAccount('alice', 'INITIAL_SESSION');
+      await waitFor(() => expect(current.profile?.username).toBe('confirmed-alice'));
+      const saved = JSON.parse(localStorage.getItem('vybe-confirmed-profile-v1')!);
+      expect(saved).toMatchObject({ uid: 'alice', auth_created_at_ms: Date.parse(CREATED) });
+      expect(saved.profile.date_of_birth).toBeUndefined(); expect(saved.profile.email).toBeUndefined();
+    });
+  });
+
   it.each([
     { name: 'unavailable', message: 'offline' },
     { code: 'functions/unavailable', message: 'offline' },

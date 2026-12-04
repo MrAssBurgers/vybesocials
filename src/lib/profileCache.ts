@@ -1,5 +1,6 @@
 import { db } from '@/lib/firebase';
 import { getStoredAuthUserId } from '@/lib/legacyAuthStorage';
+import { clearConfirmedProfileSnapshot } from '@/lib/confirmedProfileSnapshot';
 
 /**
  * Global Profile Cache - Instant identity lookups
@@ -303,6 +304,7 @@ export function clearProfileCache(): void {
 /** Clear the persisted signed-in profile on explicit sign-out. */
 export function clearCachedCurrentProfile(): void {
   clearProfileCache();
+  clearConfirmedProfileSnapshot();
   try {
     localStorage.removeItem(CURRENT_PROFILE_KEY);
   } catch {

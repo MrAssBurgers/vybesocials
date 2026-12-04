@@ -91,6 +91,12 @@ describe('database-backed route access', () => {
     expect(screen.queryByText('Onboarding destination')).not.toBeInTheDocument();
     expect(screen.queryByText('Protected feature mounted')).not.toBeInTheDocument();
   });
+  it('opens a returning account on its confirmed snapshot while the server check is still running', () => {
+    state.auth.user = { id: 'test-user' }; state.auth.profileSetupLoading = true;
+    state.auth.profile = { id: 'profile-1', user_id: 'test-user', onboarding_completed: true }; show('/home');
+    expect(screen.getByText('Protected feature mounted')).toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: 'Loading your profile' })).not.toBeInTheDocument();
+  });
   it('rejects a cached profile belonging to another account', async () => {
     state.auth.user = { id: 'test-user' }; state.auth.profile = { id: 'profile-2', user_id: 'other-user', onboarding_completed: true }; show();
     expect(await screen.findByRole('status', { name: 'Loading your profile' })).toBeInTheDocument();

@@ -13,5 +13,7 @@ describe('warm-up pings for comment and feed readers', () => {
     expect(new Headers(init.headers).has('Authorization')).toBe(false);
     expect(results.find(r => r.name === 'readSocialFeed')).toMatchObject({ status: 0 });
     expect(results.find(r => r.name === 'readPostComments')).toMatchObject({ status: 401 });
+    // The profile check gates every app open, so it stays warm too.
+    expect(warmedReaders).toContain('ensureAccountProfile');
   });
 });
