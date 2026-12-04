@@ -6,7 +6,7 @@
  * never changes doses. Plans stay conservative: no calorie targets, no loads,
  * and young or unknown-age users get the youth guidance (WHO, NSCA, AASM).
  */
-import { exerciseCatalog, moveRoutines, type MoveCustomExercise, type MoveRoutine } from './moveWorkout';
+import { exerciseCatalog, moveRoutines, type MoveCustomExercise, type MoveRoutine, type MoveSession } from './moveWorkout';
 
 export const planGoals = [
   ['lose-fat', 'Lose weight', '🔥'], ['abs', 'Get abs', '🧱'], ['jawline', 'Sharper jawline', '🗿'],
@@ -171,7 +171,7 @@ export function planWorkouts(plan: WeeklyPlan): PlanWorkout[] {
 }
 
 export type SavedPlanDay = { kind: PlanDayKind; title: string; minutes: number; routine?: MoveRoutine };
-export type SavedPlanWorkouts = { minutes: 15 | 30 | 45 | 60; equipment: string[]; workouts: Partial<Record<MoveRoutine, { title: string; custom: MoveCustomExercise[] }>>; schedule?: SavedPlanDay[] };
+export type SavedPlanWorkouts = { minutes: 15 | 30 | 45 | 60; equipment: string[]; workouts: Partial<Record<MoveRoutine, { title: string; custom: MoveCustomExercise[] }>>; schedule?: SavedPlanDay[]; updatedAt?: number };
 const dayKinds: PlanDayKind[] = ['strength', 'cardio', 'intervals', 'mobility', 'rest'];
 
 /** Reads the plan generator's saved workouts from `move_preferences/saved-plan`; anything malformed is dropped. */
@@ -197,5 +197,26 @@ export function cleanSavedWorkouts(value: unknown): SavedPlanWorkouts | null {
     return { kind, title: typeof day.title === 'string' ? day.title.slice(0, 60) : 'Rest', minutes: Number.isFinite(day.minutes) ? Math.max(0, Math.min(180, Number(day.minutes))) : 0,
       ...(day.routine === 'A' || day.routine === 'B' ? { routine: day.routine as MoveRoutine } : {}) };
   }) : undefined;
-  return { minutes, equipment, workouts, ...(schedule ? { schedule } : {}) };
+  const updatedAt = typeof v.updatedAt === 'number' && Number.isFinite(v.updatedAt) && v.updatedAt > 0 ? v.updatedAt : undefined;
+  return { minutes, equipment, workouts, ...(schedule ? { schedule } : {}), ...(updatedAt ? { updatedAt } : {}) };
+}
+
+const sameDay = (a: number, b: Date) => new Date(a).toDateString() === b.toDateString();
+
+/**
+ * Which workout comes next: today's strength day from the saved week, or the next strength day
+ * if today is done or a rest day. Without a schedule, alternate from the last logged workout.
+ */
+export function plannedRoutine(plan: SavedPlanWorkouts | null, entries: MoveSession[], now = new Date()): MoveRoutine {
+  const logged = entries.filter(s => s.status !== 'active' && s.logs.length > 0).sort((a, b) => b.updatedAt - a.updatedAt);
+  const alternate: MoveRoutine = logged[0]?.routine === 'A' ? 'B' : 'A';
+  const week = plan?.schedule;
+  if (!week || week.length !== 7) return plan && !plan.workouts[alternate] ? (alternate === 'A' ? 'B' : 'A') : alternate;
+  const today = (now.getDay() + 6) % 7;
+  const doneToday = logged.some(s => s.logs.some(l => sameDay(l.at, now)));
+  for (let i = doneToday ? 1 : 0; i < 7; i++) {
+    const day = week[(today + i) % 7];
+    if (day.kind === 'strength' && day.routine && plan.workouts[day.routine]) return day.routine;
+  }
+  return plan.workouts[alternate] ? alternate : alternate === 'A' ? 'B' : 'A';
 }

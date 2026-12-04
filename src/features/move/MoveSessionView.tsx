@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type CSSProperties, type FormEvent } from 'react';
-import { Check, CheckCheck, ChevronDown, Flag, History, Minus, Plus, Repeat2, SkipForward, Sparkles, Target, Undo2 } from 'lucide-react';
+import { Check, CheckCheck, ChevronDown, Flag, History, Minus, Plus, Repeat2, SkipForward, Sparkles, Target, TrendingUp, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { MoveRestTimer } from './MoveRestTimer';
 import { ExerciseMotion } from './ExerciseMotion';
@@ -98,7 +98,7 @@ export function MoveSessionView({ session, change, busy, history = [] }: Props) 
           <ol>{exercise.cues.map(cue => <li key={cue}>{cue}</li>)}</ol>
         </details>
         {planned.suggestion && <p className="mv-note mv-note--coach">{planned.suggestion}</p>}
-        {planned.suggestedLoad != null && <p className="mv-note">Suggested load: <strong>{planned.suggestedLoad} {session.unit}</strong></p>}
+        {planned.suggestedLoad != null && <p className="mv-today-target"><TrendingUp aria-hidden/><span>Today</span><strong>{planned.suggestedLoad} {session.unit} × {planned.target}</strong></p>}
         {previous && <p className="mv-previous"><History aria-hidden/><span>Last time ({new Date(previous.at).toLocaleDateString(undefined,{month:'short',day:'numeric'})})</span><strong>{describeSets(previous)}</strong></p>}
         <SetForm key={session.id + ':' + session.exerciseIndex + ':' + setCount} session={session} busy={busy} change={change} previous={previous}/>
         <div className="mv-side-actions">
@@ -128,7 +128,9 @@ function SetForm({session, busy, change, previous}: Props & { previous?: Previou
   const max = timed ? 600 : 100;
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<'manual'|'camera'>('manual');
-  const [load, setLoad] = useState('');
+  // Start from this workout's last weight for the movement, else the weight VYBE prescribed from your history.
+  const earlier = session.logs.filter(log => log.planIndex === session.exerciseIndex && log.load != null).at(-1);
+  const [load, setLoad] = useState(exercise.usesLoad ? earlier?.load != null ? String(earlier.load) : step.suggestedLoad != null ? String(step.suggestedLoad) : '' : '');
   const setNumber = session.logs.filter(log => log.planIndex === session.exerciseIndex).length;
   const lastMatch = previous?.sets[Math.min(setNumber, (previous?.sets.length ?? 1) - 1)];
   const sameUnit = lastMatch && (lastMatch.load == null || lastMatch.unit === session.unit);
@@ -175,7 +177,7 @@ function SetForm({session, busy, change, previous}: Props & { previous?: Previou
         <History aria-hidden/>Same as last time · {lastMatch.amount}{lastMatch.load != null && exercise.usesLoad ? ' × ' + lastMatch.load + ' ' + lastMatch.unit : ''}</button>}
       {method === 'camera' && <small className="mv-soft">Counted with Auto Count. Adjust it if it looks off.</small>}
     </div>
-    {exercise.usesLoad && <label className="mv-load">Load ({session.unit}, optional)<input type="number" min="0" step="any" inputMode="decimal" value={load} onChange={e => setLoad(e.target.value)} /></label>}
+    {exercise.usesLoad && <label className="mv-load">{step.suggestedLoad != null ? 'Weight (' + session.unit + ')' : 'Load (' + session.unit + ', optional)'}<input type="number" min="0" step="any" inputMode="decimal" value={load} onChange={e => setLoad(e.target.value)} /></label>}
     <fieldset className="mv-effort"><legend>Effort</legend><div className="mv-effort__row">
       {efforts.map(e => <label key={e.value} data-effort={e.value} className="mv-effort__card">
         <input type="radio" name={'effort-' + session.id} value={e.value} checked={effort === e.value} onChange={() => setEffort(e.value)}/>

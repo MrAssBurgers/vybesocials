@@ -170,33 +170,46 @@ describe('history-based progression', () => {
   const second = perform(workout({ now: start - 2 * day, id: 'second' }));
   const history = [first, second];
 
-  it('uses two comparable sessions at the same load, suggests a rep change alone and converts units', () => {
-    const planned = workout({ history, unit: 'kg' }).plan[0];
-    expect(planned).toMatchObject({ target: 9, sets: 2, suggestedLoad: 9.07 });
-    expect(planned.suggestion).toContain('two comparable');
+  it('raises the weight after every rep was hit, in real plate steps and the chosen unit', () => {
+    const planned = workout({ history }).plan[0];
+    expect(planned).toMatchObject({ exerciseId: 'leg-press', target: 8, sets: 2, suggestedLoad: 30 });
+    expect(planned.suggestion).toContain('Go up to 30 lb');
+    expect(workout({ history, unit: 'kg' }).plan[0].suggestedLoad).toBe(15);
     expect(convertMoveLoad(10, 'kg', 'lb')).toBe(22.05);
     expect(convertMoveLoad(0, 'lb', 'kg')).toBe(0);
   });
 
-  it('requires actual target attainment, stable load, separate sessions and unchanged volume', () => {
-    const entry = (records: MoveSession[]) => workout({ history: records }).plan[0];
-    expect(entry([first]).target).toBe(8);
-    expect(entry([first, first]).target).toBe(8);
-    const missed = perform(workout({ now: start - day, id: 'missed' }), () => ({ amount: 6 }));
-    expect(entry([first, missed]).target).toBe(6);
-    const changedLoad = perform(workout({ now: start - day, id: 'other-load' }), () => ({ load: 30 }));
-    expect(entry([first, changedLoad]).target).toBe(8);
-    expect(workout({ history, experience: 'regular', minutes: 45, youth: false }).plan[0]).toMatchObject({ target: 8, sets: 3 });
+  it('applies history to coach-built plans too', () => {
+    const custom = [{ exerciseId: 'leg-press', sets: 2, target: 8 }, { exerciseId: 'dead-bug', sets: 2, target: 6 }];
+    const plan = workout({ history, custom }).plan;
+    expect(plan[0]).toMatchObject({ exerciseId: 'leg-press', suggestedLoad: 30 });
+    expect(plan[1]).toMatchObject({ exerciseId: 'dead-bug', target: 7, suggestedLoad: null });
   });
 
-  it('suppresses increases after a hard session, pain, early finish or a lighter-day check-in', () => {
+  it('holds or steps down after a missed target and explains a first weight', () => {
+    const entry = (records: MoveSession[]) => workout({ history: records }).plan[0];
+    const missed = perform(workout({ now: start - day, id: 'missed' }), () => ({ amount: 6 }));
+    expect(entry([first, missed])).toMatchObject({ target: 8, suggestedLoad: 10 });
+    expect(entry([]).suggestedLoad).toBeNull();
+    expect(entry([]).suggestion).toContain('10 times');
+    expect(workout({ history, experience: 'regular', minutes: 45, youth: false }).plan[0]).toMatchObject({ target: 8, sets: 3, suggestedLoad: 30 });
+  });
+
+  it('keeps the next session lighter after a hard session, pain, an early finish or a lighter-day check-in', () => {
     const hard = perform(workout({ now: start - day, id: 'hard' }), () => ({ effort: 'hard' }));
     const pain = perform(workout({ now: start - day, id: 'pain' }), () => ({ pain: true }));
-    const unfinished = finishPartial(workout({ now: start - day, id: 'partial' }), start - day);
+    const unfinished = finishPartial(logSet(beginSets(workout({ now: start - day, id: 'partial' }), start - day), { amount: 8, effort: 'moderate', load: 20 }, start - day + 1), start - day + 2);
     for (const latest of [hard, pain, unfinished]) {
-      expect(workout({ history: [...history, latest] }).plan[0]).toMatchObject({ target: 6, sets: 1, suggestedLoad: null });
+      const planned = workout({ history: [...history, latest] }).plan[0];
+      expect(planned).toMatchObject({ target: 6, sets: 1 });
+      expect(planned.suggestedLoad ?? 0).toBeLessThanOrEqual(20);
     }
-    expect(workout({ history, readiness: 'lighter' }).plan[0].target).toBe(6);
+    expect(workout({ history, readiness: 'lighter' }).plan[0]).toMatchObject({ target: 6, suggestedLoad: 20 });
+  });
+
+  it('ignores a workout that was opened and closed without logging anything', () => {
+    const empty = finishPartial(workout({ now: start - day, id: 'empty' }), start - day);
+    expect(workout({ history: [...history, empty] }).plan[0]).toMatchObject({ sets: 2, suggestedLoad: 30 });
   });
 });
 

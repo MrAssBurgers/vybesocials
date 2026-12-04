@@ -1,3 +1,4 @@
+import { prescribe } from './moveProgression';
 import { restRemainingMs, type RestTimerCheckpoint } from './restTimer';
 
 export type MoveRoutine = 'A' | 'B';
@@ -210,37 +211,22 @@ function planEntry(id: string, sets: number, lighter: boolean): MovePlanEntry {
   return { exerciseId: id, sets, target, restSeconds: 90, suggestedLoad: null, suggestion: ex.usesLoad ? practiceCue : bodyweightCue };
 }
 
-// Compare matching exercises and set counts. Increase only the reps/hold target at the same load.
-function applyHistory(entry: MovePlanEntry, sessions: MoveSession[], unit: MoveUnit): MovePlanEntry {
-  const matches = sessions.filter(session => session.plan.some(p => p.exerciseId === entry.exerciseId)).slice(0, 2);
-  if (!matches.length) return entry;
-  const previous = matches[0];
-  const sets = previous.logs.filter(log => log.exerciseId === entry.exerciseId);
-  if (previous.status !== 'completed' || !sets.length || sets.some(set => set.pain || set.effort === 'hard')) return entry;
-
-  const load = sets[0].load === null ? null : convertMoveLoad(sets[0].load, sets[0].unit, unit);
-  if (!validLoad(load)) return entry;
-  const atSameLoad = (set: MoveSetLog) => set.load === null ? load === null :
-    load !== null && Math.abs(convertMoveLoad(set.load, set.unit, unit) - load) <= 0.02;
-  if (!sets.every(atSameLoad)) return entry;
+/** Apply what the member logged before: a learned weight for loaded lifts, reps or seconds otherwise. */
+function applyProgression(entry: MovePlanEntry, history: MoveSession[], unit: MoveUnit, youth: boolean, lighter: boolean,
+  now: number): MovePlanEntry {
   const ex = exerciseCatalog[entry.exerciseId];
-  const lastPlan = previous.plan.find(p => p.exerciseId === entry.exerciseId)!;
-  const priorTarget = Math.min(lastPlan.target, ...sets.map(set => set.amount));
-  const comparable = matches.length === 2 && matches[0].id !== matches[1].id &&
-    matches[0].startedAt - matches[1].startedAt >= 24 * 60 * 60 * 1000 && matches.every(session => {
-    const plan = session.plan.find(p => p.exerciseId === entry.exerciseId)!;
-    const logs = session.logs.filter(log => log.exerciseId === entry.exerciseId);
-    return session.status === 'completed' && session.readiness === 'ready' && !session.logs.some(set => set.pain || set.effort === 'hard') && plan.sets === entry.sets &&
-      plan.target === lastPlan.target && logs.length === entry.sets &&
-      logs.every(set => !set.pain && set.effort !== 'hard' && set.amount >= plan.target && atSameLoad(set));
-  });
-  const maximumTarget = ex.measure === 'seconds' ? 45 : 12;
-  const canIncrease = comparable && priorTarget < maximumTarget;
-  const target = canIncrease ? Math.min(maximumTarget, priorTarget + (ex.measure === 'seconds' ? 2 : 1)) : priorTarget;
-  const suggestion = canIncrease
-    ? 'You met this target in two comparable sessions. Try a small increase at the same load.'
-    : 'Your last logged sets guide this target. Repeat a comfortable effort.';
-  return { ...entry, suggestedLoad: load, target, suggestion };
+  const p = prescribe(history, entry.exerciseId, { target: entry.target, unit, youth, now, lighter });
+  // First time: keep a coach note or lighter-day note, otherwise explain how to pick a starting weight.
+  const generic = entry.suggestion === practiceCue || entry.suggestion === bodyweightCue;
+  if (p.change === 'start') return generic && p.reason ? { ...entry, suggestion: p.reason } : entry;
+  const [min, max] = ex.measure === 'seconds' ? [5, 600] : [1, 100];
+  const target = p.load == null ? Math.min(max, Math.max(min, p.target)) : entry.target;
+  return { ...entry, target, suggestedLoad: p.load != null && validLoad(p.load) ? p.load : null, suggestion: p.reason.slice(0, 500) };
+}
+
+/** A workout that was opened but never logged anything (for example, replaced by a new plan). */
+export function isEmptySession(session: MoveSession): boolean {
+  return session.status !== 'active' && session.logs.length === 0 && !(session.cardio && session.cardio.seconds > 0);
 }
 
 /**
@@ -280,7 +266,7 @@ export function createSession(options: CreateMoveSessionOptions): MoveSession {
   const now = options.now ?? Date.now();
   const equipment = [...new Set(options.equipment ?? allEquipment)];
   const restrictedIds = [...new Set(options.restrictedIds ?? [])];
-  const history = (options.history ?? []).filter(s => s.status !== 'active' && s.updatedAt <= now)
+  const history = (options.history ?? []).filter(s => s.status !== 'active' && !isEmptySession(s) && s.updatedAt <= now)
     .slice().sort((a, b) => b.updatedAt - a.updatedAt);
   const latest = history[0];
   const recovering = !!latest && (latest.status === 'partial' || latest.logs.some(log => log.effort === 'hard' || log.pain));
@@ -292,7 +278,8 @@ export function createSession(options: CreateMoveSessionOptions): MoveSession {
   const coach = options.custom?.length ? coachPlan(options.custom, options.routine, equipment, restrictedIds, lighter) : [];
   // If nothing from the coach fits this equipment, fall back to the standard routine.
   const custom = coach.length ? coach : null;
-  if (custom) plan.push(...custom);
+  const youth = options.youth !== false;
+  if (custom) plan.push(...custom.map(entry => applyProgression(entry, history, options.unit, youth, lighter, now)));
   // Short sessions keep a lower-body, upper-body and core movement, with full rest.
   const exerciseIds = custom ? [] : short ? [base[0], base[2], base[4]] : base;
   for (const baseId of exerciseIds) {
@@ -306,7 +293,7 @@ export function createSession(options: CreateMoveSessionOptions): MoveSession {
       entry.suggestion = recovering ? 'Keep this session lighter after your last workout. Use an easy, controlled effort.' :
         'You chose a lighter day. Keep each set comfortable and take your full rest.';
     }
-    plan.push(lighter ? entry : applyHistory(entry, history.filter(s => s.routine === options.routine), options.unit));
+    plan.push(applyProgression(entry, history, options.unit, youth, lighter, now));
   }
   if (!plan.length) throw new RangeError('No movements fit your equipment and restrictions for this workout.');
   return {

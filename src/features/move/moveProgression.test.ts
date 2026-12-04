@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest';
+import { beginSets, createSession, finishPartial, logSet, nextAfterRest, type MoveEffort, type MoveSession, type MoveUnit } from './moveWorkout';
+import { estimatedMax, prescribe } from './moveProgression';
+
+const day = 86400000;
+const now = Date.UTC(2026, 11, 4, 12);
+
+/** One finished workout of a single exercise: every set at the given load, reps and effort. */
+function did(exerciseId: string, target: number, sets: { amount: number; load?: number | null; effort?: MoveEffort; pain?: boolean }[],
+  at = now - 3 * day, unit: MoveUnit = 'lb', id = 'w' + at + exerciseId): MoveSession {
+  let s = beginSets(createSession({ id, now: at, routine: exerciseId === 'glute-bridge' || exerciseId === 'side-plank' ? 'B' : 'A', readiness: 'ready',
+    minutes: 45, experience: 'regular', unit, youth: false, custom: [{ exerciseId, sets: sets.length, target }] }), at);
+  let t = at;
+  for (const set of sets) {
+    s = logSet(s, { amount: set.amount, load: set.load ?? null, unit, effort: set.effort ?? 'moderate', pain: set.pain }, ++t);
+    if (s.phase === 'rest') s = nextAfterRest(s, ++t);
+  }
+  return s.status === 'active' ? finishPartial(s, ++t) : s;
+}
+const adult = { unit: 'lb' as const, youth: false, now };
+
+describe('weight progression from logged sets', () => {
+  it('turns 180 lb × 5 that felt easy into 200 lb next time', () => {
+    const history = [did('leg-press', 5, [{ amount: 5, load: 180, effort: 'easy' }, { amount: 5, load: 180, effort: 'easy' }])];
+    const p = prescribe(history, 'leg-press', { target: 5, ...adult });
+    expect(p).toMatchObject({ load: 200, target: 5, change: 'up', delta: 20 });
+    expect(p.reason).toContain('180 lb × 5');
+    expect(p.reason).toContain('200 lb');
+  });
+
+  it('adds less when the sets felt solid, and caps increases for members under 18', () => {
+    const solid = [did('leg-press', 5, [{ amount: 5, load: 180 }, { amount: 5, load: 180 }])];
+    expect(prescribe(solid, 'leg-press', { target: 5, ...adult }).load).toBe(190);
+    const easy = [did('leg-press', 5, [{ amount: 5, load: 180, effort: 'easy' }])];
+    expect(prescribe(easy, 'leg-press', { target: 5, unit: 'lb', youth: true, now }).load).toBe(190);
+  });
+
+  it('always moves at least one real step and rounds to dumbbell or plate jumps', () => {
+    const history = [did('dumbbell-bench-press', 10, [{ amount: 10, load: 25 }, { amount: 10, load: 25 }])];
+    expect(prescribe(history, 'dumbbell-bench-press', { target: 10, ...adult }).load).toBe(30);
+    expect(prescribe(history, 'dumbbell-bench-press', { target: 10, unit: 'kg', youth: false, now }).load).toBe(14);
+  });
+
+  it('holds the weight when every rep was hit but it felt hard, or one rep was missed', () => {
+    const hard = [did('leg-press', 5, [{ amount: 5, load: 180, effort: 'hard' }])];
+    expect(prescribe(hard, 'leg-press', { target: 5, ...adult })).toMatchObject({ load: 180, change: 'hold' });
+    const close = [did('leg-press', 5, [{ amount: 5, load: 180 }, { amount: 4, load: 180 }])];
+    expect(prescribe(close, 'leg-press', { target: 5, ...adult })).toMatchObject({ load: 180, change: 'hold' });
+  });
+
+  it('steps down after a bigger miss and resets about 10% after two misses in a row', () => {
+    const missed = did('leg-press', 5, [{ amount: 3, load: 180 }], now - 2 * day);
+    expect(prescribe([missed], 'leg-press', { target: 5, ...adult })).toMatchObject({ load: 170, change: 'down' });
+    const before = did('leg-press', 5, [{ amount: 4, load: 180 }], now - 6 * day);
+    expect(prescribe([missed, before], 'leg-press', { target: 5, ...adult })).toMatchObject({ load: 160, change: 'deload' });
+  });
+
+  it('goes lighter after pain or a long break', () => {
+    const pain = [did('leg-press', 5, [{ amount: 5, load: 180, pain: true }])];
+    expect(prescribe(pain, 'leg-press', { target: 5, ...adult })).toMatchObject({ load: 160, change: 'deload' });
+    const old = [did('leg-press', 5, [{ amount: 5, load: 180, effort: 'easy' }], now - 40 * day)];
+    expect(prescribe(old, 'leg-press', { target: 5, ...adult })).toMatchObject({ load: 160, change: 'deload' });
+  });
+
+  it('converts your last effort to a new rep target', () => {
+    const history = [did('leg-press', 5, [{ amount: 5, load: 180, effort: 'easy' }])];
+    const p = prescribe(history, 'leg-press', { target: 12, ...adult });
+    expect(p.target).toBe(12);
+    expect(p.load).toBeLessThan(180);
+    expect(p.load! % 10).toBe(0);
+  });
+
+  it('uses the newest workout and its units', () => {
+    const older = did('leg-press', 5, [{ amount: 5, load: 100 }], now - 9 * day);
+    const newer = did('leg-press', 5, [{ amount: 5, load: 80, effort: 'easy' }], now - 2 * day, 'kg');
+    expect(prescribe([older, newer], 'leg-press', { target: 5, ...adult })).toMatchObject({ load: 190, change: 'up' });
+    expect(prescribe([older, newer], 'leg-press', { target: 5, unit: 'kg', youth: false, now })).toMatchObject({ load: 85 });
+  });
+
+  it('explains how to pick a first weight when there is no history', () => {
+    const p = prescribe([], 'leg-press', { target: 8, ...adult });
+    expect(p).toMatchObject({ change: 'start', load: null });
+    expect(p.reason).toContain('10 times');
+  });
+
+  it('adds reserve reps to the strength estimate', () => {
+    expect(estimatedMax(100, 5, 'hard')).toBeCloseTo(116.67, 1);
+    expect(estimatedMax(100, 5, 'easy')).toBeCloseTo(130, 1);
+  });
+});
+
+describe('rep and time progression without weights', () => {
+  it('adds reps or seconds, holds when hard, and eases off after pain', () => {
+    const easy = [did('glute-bridge', 10, [{ amount: 10, effort: 'easy' }])];
+    expect(prescribe(easy, 'glute-bridge', { target: 10, ...adult })).toMatchObject({ target: 12, change: 'reps-up', load: null });
+    const solid = [did('glute-bridge', 10, [{ amount: 10 }])];
+    expect(prescribe(solid, 'glute-bridge', { target: 10, ...adult }).target).toBe(11);
+    const hard = [did('glute-bridge', 10, [{ amount: 10, effort: 'hard' }])];
+    expect(prescribe(hard, 'glute-bridge', { target: 10, ...adult })).toMatchObject({ target: 10, change: 'hold' });
+    const pain = [did('glute-bridge', 10, [{ amount: 10, pain: true }])];
+    expect(prescribe(pain, 'glute-bridge', { target: 10, ...adult })).toMatchObject({ target: 8, change: 'down' });
+    const capped = [did('glute-bridge', 15, [{ amount: 15, effort: 'easy' }]), did('glute-bridge', 15, [{ amount: 15 }], now - 9 * day)];
+    expect(prescribe(capped, 'glute-bridge', { target: 15, ...adult }).target).toBe(17);
+    const plank = [did('forearm-plank', 30, [{ amount: 30, effort: 'easy' }])];
+    expect(prescribe(plank, 'forearm-plank', { target: 30, ...adult })).toMatchObject({ target: 40, change: 'reps-up' });
+  });
+
+  it('ignores workouts that never logged the exercise', () => {
+    const empty = finishPartial(createSession({ id: 'empty', now: now - day, routine: 'A', readiness: 'ready', minutes: 30, experience: 'new', unit: 'lb' }), now - day);
+    expect(prescribe([empty], 'leg-press', { target: 8, ...adult }).change).toBe('start');
+  });
+});

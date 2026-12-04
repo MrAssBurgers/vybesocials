@@ -124,3 +124,22 @@
 .mv-page .mv-recordtable span { color: hsl(var(--muted-foreground)); }
 
 @media (prefers-reduced-motion: reduce) { .mv-page .mv-quick button, .mv-page .mv-scale label, .mv-page .mv-water__glasses i { transition: none; } }
+
+/* Progression: next targets learned from logged sets. */
+.mv-page .mv-hero__plan li > .mv-hero__name { font-size: .68rem; line-height: 1.15; color: hsl(var(--muted-foreground)); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mv-page .mv-next { display: inline-flex; align-items: center; gap: .2rem; font-size: .66rem; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; color: hsl(var(--muted-foreground)); }
+.mv-page .mv-next svg { width: .75rem; height: .75rem; flex: none; }
+.mv-page .mv-next[data-change=up], .mv-page .mv-next[data-change=reps-up] { color: var(--mv-cyan); }
+.mv-page .mv-next[data-change=down], .mv-page .mv-next[data-change=deload] { color: hsl(var(--neon-orange, 28 90% 48%)); }
+.mv-page .mv-today-target { display: flex; align-items: center; gap: .5rem; padding: .7rem .9rem; border-radius: 1rem; background: var(--mv-grad-soft); border: 1px solid hsl(var(--foreground) / .12); }
+.mv-page .mv-today-target svg { width: 1.1rem; height: 1.1rem; color: var(--mv-primary); }
+.mv-page .mv-today-target span { font-size: .85rem; color: hsl(var(--muted-foreground)); }
+.mv-page .mv-today-target strong { margin-left: auto; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.mv-page .mv-nexttargets__list { display: grid; gap: .55rem; }
+.mv-page .mv-nexttargets__list li { display: grid; gap: .2rem; padding: .7rem .85rem; border-radius: 1rem; background: hsl(var(--foreground) / .05); border: 1px solid hsl(var(--foreground) / .08); }
+.mv-page .mv-nexttargets__list li[data-change=up], .mv-page .mv-nexttargets__list li[data-change=reps-up] { border-color: hsl(var(--neon-cyan) / .35); }
+.mv-page .mv-nexttargets__head { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
+.mv-page .mv-nexttargets__head .mv-next { font-size: .78rem; }
+.mv-page .mv-nexttargets__target { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.mv-page .mv-nexttargets__list small { color: hsl(var(--muted-foreground)); font-size: .82rem; line-height: 1.35; }
+@media (min-width: 40rem) { .mv-page .mv-nexttargets__list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

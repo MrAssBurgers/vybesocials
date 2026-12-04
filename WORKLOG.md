@@ -1,3 +1,21 @@
+## December 4, 2026 - Plan updates reach the workout; progression engine (local, not published)
+
+- Bug (confirmed read-only on vybehub.app): Today showed "In progress · Workout A · 0 sets" with the old bodyweight moves although the saved plan (updated 15:21Z) uses leg press, dumbbell RDL, bench and row. An untouched active workout survived plan changes, and every Start button reopened it.
+- Fix (`Workout.tsx`): an active workout with no logged sets that started on an earlier day or before the latest plan save is treated as stale. Today shows the updated plan's workout ("Your plan changed, so this is the updated workout"), and Start closes the stale one as partial (no sets, nothing lost) before opening the new one. Picking any plan from Train/Coach also replaces an untouched workout (buddy-room joins keep the old behavior). Logged sets are never discarded.
+- Today's workout now follows the saved week (`plannedRoutine` in `movePlanEngine.ts`): today's strength day, else the next one once today is done or it is a rest day; alternation only without a schedule. `cleanSavedWorkouts` keeps `updatedAt`.
+- Empty closed workouts (`isEmptySession`) are kept out of history, stats, rhythm, records, milestones and progression, and no longer trigger a lighter "recovery" day.
+- New `moveProgression.ts`: per-exercise prescription from logged sets (load, reps, effort, pain). Effort maps to reps in reserve (easy 4, moderate 2, hard 0); estimated max = load × (1 + (reps + reserve)/30). Hit every rep without a hard set: up at least one real step (leg press 10 lb/5 kg, dumbbells 5 lb/2 kg, pulldown 5 lb/2.5 kg), at most +10% (+5% under 18 or unknown age). Hard: hold. One rep short: hold. Bigger miss: one step down. Two misses in a row at one weight, pain, or 4+ weeks away: about 10% down. Rep-target changes convert the last effort to the new range. Bodyweight and timed moves add 1–2 reps or 5–10 s (capped at 20 reps / 90 s, then "make it harder"). Example: 180 lb × 5 easy → 200 lb (adult), moderate → 190.
+- Applied in `createSession` for both coach/AI plans (previously got no history at all) and standard routines; replaces the old rule that only added a rep at the same load. Lighter days stay about 10% under last time.
+- UI: session screen shows "Today 200 lb × 5" and pre-fills the weight; Today hero shows ↑/=/↓ next targets under each move; Train has a "Your next targets" card with the reason per exercise, plus "Add your birthday" (reuses the private birthday dialog) since unknown age keeps teen-safe limits.
+- Rewards unaffected: reward plans only carry exercise ids and set counts, and a replaced workout gets a new session id.
+- Checks: `npm run test` (all pass, including new `moveProgression.test.ts`, planned-routine tests and a page test for replacing an untouched workout), `npm run lint`, `npm run build`.
+- Not verified in a browser with the real account: localhost is not signed in and passwords are not entered by the agent; the live page was only read. No production writes.
+
+Next three tasks
+1. Owner says publish, then check on vybehub.app that Today shows the updated Workout A and Start replaces the empty session.
+2. Owner adds a birthday in Fitness so adult progression limits apply.
+3. Owner tries Redeem on a pending challenge; reconcile repo `firestore.rules` with live before any rules release.
+
 ## December 4, 2026 - Published ae3dd0ab: owner-only Fitness platform, design/avatar/score fixes, Fitness polish
 
 - Owner said publish ("Yes"). Fast-forwarded `main` bdb80c06..ae3dd0ab (commits 1047950c, 3adaf92f, 4de3129e, ae3dd0ab). Hosting goes out through "Deploy to Firebase Hosting on merge".

@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HomeToolsHeader } from '@/components/home/HomeToolsHeader';
 import { AreaSwitch } from '@/components/home/VybeAreas';
-import { isMoveSession, type MoveSession } from '@/features/move/moveWorkout';
+import { createSession, isMoveSession, type MoveSession } from '@/features/move/moveWorkout';
 import { useMoveJournal } from '@/features/move/useMoveJournal';
 import WorkoutPage from './Workout';
 
@@ -206,5 +206,18 @@ describe('manual workout route', { timeout: 20000 }, () => {
     await user.click(screen.getByRole('link',{name:/^Fitness ?\(beta\)$/}));
     await click(user, 'Resume workout');
     expect(screen.getByText('Warmup paused')).toBeVisible();
+  });
+  it('replaces an untouched workout from an earlier day instead of reopening it', async () => {
+    const user = userEvent.setup();
+    const yesterday = Date.now() - 86400000;
+    const old = createSession({ id: 'untouched', now: yesterday, routine: 'A', readiness: 'ready', minutes: 30, experience: 'new', unit: 'lb' });
+    saved.set(JSON.stringify(['alice', 'profile-alice']), [old]);
+    render(router());
+    expect(heading('Your next workout.')).toBeVisible();
+    await openSetup(user);
+    const closed = saved.get(JSON.stringify(['alice', 'profile-alice']))!.find(s => s.id === 'untouched')!;
+    expect(closed).toMatchObject({ status: 'partial', logs: [] });
+    await click(user, 'Workout dashboard');
+    expect(screen.queryByText(/Workout A · .* · Partial/)).toBeNull();
   });
 });
