@@ -1,4 +1,13 @@
-## December 3, 2026 - Local (not published): Explore fix, translated comments, instant profiles, GymBro agent
+## December 3, 2026 - Published 10870c68: Explore fix, translated comments, instant profiles, GymBro agent, warm readers
+
+Publish
+- Checks on 10870c68: lint, build, full tests (590 files passed, 1 skipped).
+- Deployed `gymBroCoach` (update) and `warmSocialReaders` (new). Fast-forwarded main 6f040e94..10870c68 (includes 4b7a69e5, b5b85050). "Deploy to Firebase Hosting on merge" succeeded, CI passed, and `vybehub.app/version.json` reports `10870c6`. The live landing page loads with no console errors.
+- "Creator Platform Rules QA" failed, as it has on every push today (since 70382d19). It's not caused by this change, but still needs a look.
+- Live: `warmSocialReaders` ran at 02:02 and 02:07 UTC with no warnings. Signed-out probes of `readPostComments`, `readPostCommentCounts`, `readSocialFeed` and `readSocialPostList` now answer in ~0.1 s (401), versus 4.4 s cold before.
+- Not verified: signed-in coach chat (web search, workout Start/Save, recipe save), translated comments, Explore on a real account. The Design Critic named in AGENTS.md isn't reachable from here.
+
+## (Details of the published change)
 
 Changes
 - Explore/Home "Unable to load": one malformed post failed the whole page's check. `admitSocialPosts` (`src/lib/socialFeedService.ts`, also used by `socialPostListService.ts`) now drops bad or duplicate posts and keeps the rest. Envelope mismatches (owner, profile, feed, cursor) still reject.
@@ -20,8 +29,8 @@ Cold starts (owner decision: warm-up ping from Firebase, not minInstances)
 - Checked before the change: a signed-out POST to `readPostComments` answered 401 in 4.4 s (cold), `readSocialFeed` in 0.07 s (warm).
 
 Next three tasks
-1. Publish, then check a signed-in coach chat ("build me a 30-minute workout", "look up…"), recipe save and a translated comment on a phone.
-2. After publish, open comments after 20+ idle minutes and confirm no ~3 s wait; `functions:log --only warmSocialReaders` should show no warnings.
+1. On a phone, check a signed-in coach chat ("build me a 30-minute workout", "look up…"), recipe save and a translated comment on a phone.
+2. Open comments after 20+ idle minutes and confirm no ~3 s wait; `functions:log --only warmSocialReaders` should show no warnings.
 3. Add more catalog exercises for barbell, cable and kettlebell gyms so equipment beyond the four app gear types changes the workout.
 
 ## December 3, 2026 - Published 6f040e94: Fitness requests were all refused by App Check
