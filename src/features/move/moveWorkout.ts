@@ -1,4 +1,4 @@
-import { nextSet, prescribe } from './moveProgression';
+import { learnTopSet, nextSet, prescribe, rampFor, setPlan } from './moveProgression';
 import { restRemainingMs, type RestTimerCheckpoint } from './restTimer';
 
 export type MoveRoutine = 'A' | 'B';
@@ -218,7 +218,10 @@ function applyProgression(entry: MovePlanEntry, history: MoveSession[], unit: Mo
   const p = prescribe(history, entry.exerciseId, { target: entry.target, unit, youth, now, lighter });
   // First time: keep a coach note or lighter-day note, otherwise explain how to pick a starting weight.
   const generic = entry.suggestion === practiceCue || entry.suggestion === bodyweightCue;
-  if (p.change === 'start') return generic && p.reason ? { ...entry, suggestion: p.reason } : entry;
+  if (p.change === 'start') {
+    if (generic && rampFor(entry.exerciseId, entry.sets, entry.target)) return { ...entry, suggestion: 'First time: start light. Pick a weight you could lift about 20 times and do 12. VYBE sets each heavier set from how it felt.' };
+    return generic && p.reason ? { ...entry, suggestion: p.reason } : entry;
+  }
   const [min, max] = ex.measure === 'seconds' ? [5, 600] : [1, 100];
   const target = p.load == null ? Math.min(max, Math.max(min, p.target)) : entry.target;
   return { ...entry, target, suggestedLoad: p.load != null && validLoad(p.load) ? p.load : null, suggestion: p.reason.slice(0, 500) };
@@ -403,17 +406,26 @@ export function logSet(session: MoveSession, input: MoveSetInput, now = Date.now
   if (setNumber === entry.sets && session.exerciseIndex === session.plan.length - 1) {
     return { ...logged, status: session.skipped?.length?'partial':'completed', phase: 'summary', timer: null };
   }
-  const restSeconds = log.effort === 'hard' ? Math.max(120, entry.restSeconds) : entry.restSeconds;
+  // Light-to-heavy sets rest for the set that comes next: short before the next build-up set, long before the top set.
+  const upcoming = setNumber < entry.sets ? setPlan(entry, setNumber, session.unit) : null;
+  const baseRest = upcoming?.ramp ? restForTarget(upcoming.target, ex.measure) : entry.restSeconds;
+  const restSeconds = log.effort === 'hard' ? Math.max(120, baseRest) : baseRest;
   let plan = log.effort === 'hard' ? session.plan.map((step, index) =>
     index < session.exerciseIndex ? step : {
       ...step, target: Math.min(step.target, exerciseCatalog[step.exerciseId].target), suggestedLoad: null,
       suggestion: 'That set felt hard. Keep the remaining sets comfortable or finish early.',
     }) : session.plan;
   // More sets of this exercise to go: the set just logged sets the next one's weight or reps.
-  const next = setNumber < entry.sets ? nextSet(entry, log, { unit: session.unit, youth: input.youth !== false, lighter: session.readiness === 'lighter' }) : null;
-  if (next) plan = plan.map((step, index) => index !== session.exerciseIndex ? step : {
-    ...entry, target: next.target, suggestedLoad: next.load != null && validLoad(next.load) ? next.load : null, suggestion: next.reason.slice(0, 500),
-  });
+  const options = { unit: session.unit, youth: input.youth !== false, lighter: session.readiness === 'lighter' };
+  if (upcoming?.ramp) {
+    const learned = learnTopSet(entry, setNumber - 1, log, options);
+    if (learned) plan = plan.map((step, index) => index !== session.exerciseIndex ? step : { ...entry, suggestedLoad: validLoad(learned.top) ? learned.top : null, suggestion: learned.reason });
+  } else {
+    const next = upcoming ? nextSet(entry, log, options) : null;
+    if (next) plan = plan.map((step, index) => index !== session.exerciseIndex ? step : {
+      ...entry, target: next.target, suggestedLoad: next.load != null && validLoad(next.load) ? next.load : null, suggestion: next.reason.slice(0, 500),
+    });
+  }
   return { ...logged, plan, phase: 'rest', timer: runningTimer(restSeconds, now) };
 }
 

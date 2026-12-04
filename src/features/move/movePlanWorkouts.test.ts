@@ -8,12 +8,19 @@ const dose = (input: Partial<PlanInput>) => planWorkouts(buildWeeklyPlan({ ...ba
 
 describe('plan generator workouts', () => {
   it('picks sets and reps from the goal and experience', () => {
-    expect(dose({})).toMatchObject({ sets: 3, target: 10 });
-    expect(dose({ goals: ['strength'] })).toMatchObject({ sets: 3, target: 6 });
-    expect(dose({ goals: ['endurance'] })).toMatchObject({ sets: 2, target: 15 });
-    expect(dose({ experience: 'new' })).toMatchObject({ sets: 2, target: 10 });
-    expect(dose({ youth: true, goals: ['strength'] })).toMatchObject({ sets: 2, target: 8 });
-    expect(dose({ youth: true, goals: ['health'] })).toMatchObject({ sets: 2, target: 12 });
+    // Weighted moves: 3 light-to-heavy sets; the target is the top set.
+    expect(dose({})).toMatchObject({ sets: 3, target: 8 });
+    expect(dose({ goals: ['strength'] })).toMatchObject({ sets: 3, target: 4 });
+    expect(dose({ goals: ['health'] })).toMatchObject({ sets: 3, target: 4 });
+    expect(dose({ goals: ['endurance'] })).toMatchObject({ sets: 3, target: 10 });
+    expect(dose({ youth: true, goals: ['strength'] })).toMatchObject({ sets: 3, target: 6 });
+    expect(dose({ goals: ['strength'] }).note).toContain('12 / 8 / 4');
+    // Bodyweight moves keep straight sets from the goal.
+    const home = (input: Partial<PlanInput>) => planWorkouts(buildWeeklyPlan({ ...base, location: 'home-bodyweight', equipment: [], ...input }))[0].exercises[0];
+    expect(home({})).toMatchObject({ sets: 3, target: 10 });
+    expect(home({ goals: ['strength'] })).toMatchObject({ sets: 3, target: 6 });
+    expect(home({ goals: ['endurance'] })).toMatchObject({ sets: 2, target: 15 });
+    expect(home({ youth: true, goals: ['health'] })).toMatchObject({ sets: 2, target: 12 });
   });
 
   it('builds both workouts in slot order with only owned equipment, so rewards still validate', () => {
@@ -93,13 +100,16 @@ describe('workouts shaped by the goal', () => {
   it('alternates legs and upper body for stamina and fat loss, with 15 reps and short rests', () => {
     expect(ids({ goals: ['lose-fat'] })).toEqual(['leg-press', 'dumbbell-bench-press', 'dumbbell-romanian-deadlift', 'supported-dumbbell-row', 'dead-bug', 'forearm-plank']);
     const [first] = createSession({ routine: 'A', readiness: 'ready', minutes: 45, experience: 'regular', unit: 'lb', youth: false, custom: workout({ goals: ['endurance'] }).exercises, now: 1 }).plan;
-    expect(first).toMatchObject({ target: 15, restSeconds: 60 });
+    expect(first).toMatchObject({ target: 10, sets: 3 });
+    const bridge = createSession({ routine: 'B', readiness: 'ready', minutes: 45, experience: 'regular', unit: 'lb', youth: false, custom: workout({ goals: ['endurance'] }, 1).exercises, now: 1 }).plan
+      .find(p => p.exerciseId === 'glute-bridge');
+    expect(bridge).toMatchObject({ target: 15, restSeconds: 60 });
     valid({ goals: ['lose-fat'] });
   });
 
   it('keeps heavy lifts first with long rests for strength, and drops core first in short sessions', () => {
     const [first] = createSession({ routine: 'A', readiness: 'ready', minutes: 45, experience: 'regular', unit: 'lb', youth: false, custom: workout({ goals: ['strength'] }).exercises, now: 1 }).plan;
-    expect(first).toMatchObject({ exerciseId: 'leg-press', target: 6, restSeconds: 180 });
+    expect(first).toMatchObject({ exerciseId: 'leg-press', target: 4, sets: 3, restSeconds: 180 });
     expect(ids({ goals: ['strength'], minutes: 15 })).toEqual(['leg-press', 'dumbbell-bench-press', 'supported-dumbbell-row']);
     expect(ids({ goals: ['strength'], minutes: 15 }, 1)).toEqual(['goblet-squat-to-bench', 'dumbbell-shoulder-press', 'lat-pulldown']);
     valid({ goals: ['strength'], minutes: 15 });

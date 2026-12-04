@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { beginSets, createSession, finishPartial, logSet, nextAfterRest, type MoveEffort, type MoveSession, type MoveUnit } from './moveWorkout';
-import { estimatedMax, nextSet, prescribe } from './moveProgression';
+import { estimatedMax, learnTopSet, loadText, nextSet, prescribe, rampFor, setPlan } from './moveProgression';
 
 const day = 86400000;
 const now = Date.UTC(2026, 11, 4, 12);
@@ -37,8 +37,11 @@ describe('weight progression from logged sets', () => {
 
   it('always moves at least one real step and rounds to dumbbell or plate jumps', () => {
     const history = [did('dumbbell-bench-press', 10, [{ amount: 10, load: 25 }, { amount: 10, load: 25 }])];
+    // Two dumbbells: the total moves 10 lb (5 per hand) or 4 kg (2 per hand).
     expect(prescribe(history, 'dumbbell-bench-press', { target: 10, ...adult }).load).toBe(30);
-    expect(prescribe(history, 'dumbbell-bench-press', { target: 10, unit: 'kg', youth: false, now }).load).toBe(14);
+    expect(prescribe(history, 'dumbbell-bench-press', { target: 10, unit: 'kg', youth: false, now }).load).toBe(12);
+    const pair = [did('dumbbell-bench-press', 10, [{ amount: 10, load: 40 }, { amount: 10, load: 40 }])];
+    expect(prescribe(pair, 'dumbbell-bench-press', { target: 10, ...adult }).load).toBe(50);
   });
 
   it('holds the weight when every rep was hit but it felt hard, or one rep was missed', () => {
@@ -151,19 +154,70 @@ describe('set-to-set adjustment inside a workout', () => {
     expect(nextSet({ exerciseId: 'forearm-plank', target: 20 }, { amount: 35, load: null, unit: 'lb', effort: 'easy' }, adultSet)).toMatchObject({ target: 30 });
   });
 
-  it('carries into the workout: the next set opens at the new weight', () => {
+  it('carries straight sets into the workout: the next set opens at the new weight', () => {
+    // Single-set days and sets above 10 reps stay straight sets.
+    expect(rampFor('leg-press', 3, 12)).toBeNull();
     let s = beginSets(createSession({ id: 'live', now, routine: 'A', readiness: 'ready', minutes: 45, experience: 'regular', unit: 'lb', youth: false,
-      custom: [{ exerciseId: 'leg-press', sets: 3, target: 8 }] }), now);
-    s = logSet(s, { amount: 12, load: 140, unit: 'lb', effort: 'easy', youth: false }, now + 1);
-    expect(s.phase).toBe('rest');
-    expect(s.plan[0]).toMatchObject({ target: 8, suggestedLoad: 160 });
-    expect(s.plan[0].suggestion).toContain('160 lb × 8');
-    s = logSet(nextAfterRest(s, now + 2), { amount: 8, load: 160, unit: 'lb', effort: 'moderate', youth: false }, now + 3);
-    expect(s.plan[0].suggestedLoad).toBe(160);
-    // Without an age, the jump stays small.
-    let young = beginSets(createSession({ id: 'young', now, routine: 'A', readiness: 'ready', minutes: 45, experience: 'regular', unit: 'lb',
-      custom: [{ exerciseId: 'leg-press', sets: 2, target: 8 }] }), now);
-    young = logSet(young, { amount: 12, load: 140, unit: 'lb', effort: 'easy' }, now + 1);
-    expect(young.plan[0].suggestedLoad).toBe(150);
+      custom: [{ exerciseId: 'leg-press', sets: 3, target: 12 }] }), now);
+    s = logSet(s, { amount: 16, load: 140, unit: 'lb', effort: 'easy', youth: false }, now + 1);
+    expect(s.plan[0]).toMatchObject({ target: 12, suggestedLoad: 160 });
+  });
+});
+
+describe('light-to-heavy sets', () => {
+  const opts = { unit: 'lb' as const, youth: false };
+  const rdl = { exerciseId: 'dumbbell-romanian-deadlift', sets: 3, target: 4, suggestedLoad: null as number | null };
+
+  it('builds 12 / 8 / 4 at about half, three quarters and the top weight, on real dumbbell pairs', () => {
+    expect(rampFor('dumbbell-romanian-deadlift', 3, 4)).toEqual({ reps: [12, 8, 4], share: [0.5, 0.75, 1] });
+    expect(rampFor('leg-press', 3, 8)!.reps).toEqual([12, 10, 8]);
+    expect(rampFor('leg-press', 2, 6)!.reps).toEqual([12, 6]);
+    expect(rampFor('glute-bridge', 3, 4)).toBeNull();
+    const at = (i: number) => setPlan({ ...rdl, suggestedLoad: 80 }, i, 'lb');
+    expect([at(0), at(1), at(2)].map(p => [p.target, p.load])).toEqual([[12, 40], [8, 60], [4, 80]]);
+    expect(at(2).top).toBe(true);
+    expect(loadText('dumbbell-romanian-deadlift', 40, 'lb')).toBe('40 lb (20 + 20)');
+    expect(loadText('leg-press', 40, 'lb')).toBe('40 lb');
+  });
+
+  it('learns the top weight from an easy first set, then holds it when the build-up stays easy', () => {
+    const first = learnTopSet(rdl, 0, { amount: 12, load: 40, unit: 'lb', effort: 'easy' }, opts)!;
+    expect(first.top).toBe(80);
+    expect(first.reason).toContain('Next set: 60 lb (30 + 30) × 8');
+    const second = learnTopSet({ ...rdl, suggestedLoad: 80 }, 1, { amount: 8, load: 60, unit: 'lb', effort: 'easy' }, opts)!;
+    expect(second.top).toBe(80);
+    expect(second.reason).toContain('Next set: 80 lb (40 + 40) × 4, your top set');
+  });
+
+  it('brings the top set down when a build-up set was harder than planned or short', () => {
+    expect(learnTopSet({ ...rdl, suggestedLoad: 80 }, 1, { amount: 8, load: 60, unit: 'lb', effort: 'moderate' }, opts)!.top).toBe(70);
+    expect(learnTopSet({ ...rdl, suggestedLoad: 80 }, 1, { amount: 8, load: 60, unit: 'lb', effort: 'hard' }, opts)!.top).toBeLessThan(80);
+    const short = learnTopSet({ ...rdl, suggestedLoad: 80 }, 1, { amount: 5, load: 60, unit: 'lb', effort: 'moderate' }, opts)!;
+    expect(short.top).toBeLessThan(80);
+    expect(short.reason).toContain('comes down');
+  });
+
+  it('raises the top set when a build-up set flew past the reps, within the per-set cap', () => {
+    const flew = learnTopSet({ ...rdl, suggestedLoad: 80 }, 1, { amount: 20, load: 60, unit: 'lb', effort: 'easy' }, opts)!;
+    expect(flew.top).toBe(90);
+    expect(flew.reason).toContain('goes up to 90 lb');
+    expect(learnTopSet({ ...rdl, suggestedLoad: 80 }, 1, { amount: 9, load: 60, unit: 'lb', effort: 'easy' }, opts)!.top).toBe(80);
+    expect(learnTopSet({ ...rdl, suggestedLoad: 80 }, 1, { amount: 20, load: 60, unit: 'lb', effort: 'easy' }, { unit: 'lb', youth: true })!.top).toBe(80);
+    expect(learnTopSet({ ...rdl, suggestedLoad: 80 }, 1, { amount: 20, load: 60, unit: 'lb', effort: 'easy' }, { ...opts, lighter: true })!.top).toBe(80);
+  });
+
+  it('runs through a whole workout: rest is short before build-up sets and long before the top set', () => {
+    let s = beginSets(createSession({ id: 'ramp', now, routine: 'A', readiness: 'ready', minutes: 45, experience: 'regular', unit: 'lb', youth: false,
+      custom: [{ exerciseId: 'dumbbell-romanian-deadlift', sets: 3, target: 4 }] }), now);
+    expect(s.plan[0].suggestion).toContain('start light');
+    s = logSet(s, { amount: 12, load: 40, unit: 'lb', effort: 'easy', youth: false }, now + 1);
+    expect(s.plan[0]).toMatchObject({ target: 4, suggestedLoad: 80 });
+    expect(s.timer?.durationMs).toBe(90000);
+    s = logSet(nextAfterRest(s, now + 2), { amount: 8, load: 60, unit: 'lb', effort: 'easy', youth: false }, now + 3);
+    expect(s.timer?.durationMs).toBe(180000);
+    s = logSet(nextAfterRest(s, now + 4), { amount: 4, load: 80, unit: 'lb', effort: 'moderate', youth: false }, now + 5);
+    expect(s.status).toBe('completed');
+    // Next week builds from the top set.
+    expect(prescribe([s], 'dumbbell-romanian-deadlift', { target: 4, unit: 'lb', youth: false, now: now + day })).toMatchObject({ load: 90, change: 'up' });
   });
 });

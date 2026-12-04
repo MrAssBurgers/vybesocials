@@ -5,6 +5,7 @@ import { MoveRestTimer } from './MoveRestTimer';
 import { ExerciseMotion } from './ExerciseMotion';
 import { restRemainingMs } from './restTimer';
 import { skipMovement, extendRest } from './moveWorkout';
+import { dumbbellPairs, loadText, setPlan, type SetPlan } from './moveProgression';
 import { canUndoLastSet, describeSets, previousPerformance, undoLastSet, type PreviousPerformance } from './moveHistory';
 import { availableSubstitutions, beginSets, exerciseCatalog, finishCardio, finishPartial, logSet, nextAfterRest, setTimer, startCardio, substitute, toggleCardio, type MoveEffort, type MoveSession } from './moveWorkout';
 
@@ -43,7 +44,17 @@ function UpNext({ session }: { session: MoveSession }) {
   const ex = exerciseCatalog[next.exerciseId];
   const set = nextIndex === index ? done + 1 : 1;
   return <p className="mv-upnext"><span>Up next</span><strong>{ex.name}</strong>
-    <small>Set {set} of {next.sets} · {next.suggestedLoad != null ? next.suggestedLoad + ' ' + session.unit + ' × ' : ''}{next.target} {ex.measure}{ex.perSide ? ' per side' : ''}</small></p>;
+    <small>Set {set} of {next.sets} · {(() => { const p = setPlan(next, set - 1, session.unit); return (p.load != null ? loadText(next.exerciseId, p.load, session.unit) + ' × ' : '') + p.target; })()} {ex.measure}{ex.perSide ? ' per side' : ''}</small></p>;
+}
+
+const setLabel = (p: SetPlan, number: number, first: boolean) => p.ramp ? (p.top ? 'Top set' : 'Build-up set ' + number) : first ? 'Today' : 'This set';
+
+/** The light-to-heavy sets for this exercise, with the current one marked. */
+function RampLine({ plan, current, exerciseId, unit }: { plan: { exerciseId: string; sets: number; target: number; suggestedLoad: number | null }; current: number; exerciseId: string; unit: MoveSession['unit'] }) {
+  const sets = Array.from({ length: plan.sets }, (_, i) => setPlan(plan, i, unit));
+  if (!sets[0].ramp) return null;
+  return <ol className="mv-ramp" aria-label="Light to heavy sets">{sets.map((p, i) => <li key={i} data-current={i === current || undefined} data-done={i < current || undefined}>
+    <b>{p.target} {exerciseCatalog[exerciseId]?.measure ?? 'reps'}</b><span>{p.load != null ? loadText(exerciseId, p.load, unit) : i === 0 ? 'light' : 'heavier'}</span></li>)}</ol>;
 }
 
 function UndoSet({ session, change, busy }: Props) {
@@ -62,6 +73,7 @@ export function MoveSessionView({ session, change, busy, history = [], youth }: 
   const lastLog = session.logs.at(-1);
   const swaps = availableSubstitutions(session);
   const previous = previousPerformance(history, planned.exerciseId, session.id);
+  const current = setPlan(planned, setCount, session.unit);
   return <div className="mv-flow mv-session" data-phase={session.phase}>
     <SetTrack session={session} />
     <article className="mv-panel mv-flow mv-active mv-stage" key={session.phase + planned.exerciseId + setCount}>
@@ -76,7 +88,8 @@ export function MoveSessionView({ session, change, busy, history = [], youth }: 
         <div className="mv-kicker mv-kicker--center"><CheckCheck aria-hidden/> Set logged{lastLog ? ' · ' + lastLog.amount + ' ' + lastLog.measure : ''}</div>
         <h2 className="mv-center">Rest before your next set</h2>
         {lastLog && lastLog.planIndex === session.exerciseIndex && setCount < planned.sets ? <>
-          {planned.suggestedLoad != null && <p className="mv-today-target"><TrendingUp aria-hidden/><span>Next set</span><strong>{planned.suggestedLoad} {session.unit} × {planned.target}</strong></p>}
+          {(() => { const p = setPlan(planned, setCount, session.unit); return p.load != null && <p className="mv-today-target"><TrendingUp aria-hidden/><span>{p.top && p.ramp ? 'Next: top set' : 'Next set'}</span><strong>{loadText(planned.exerciseId, p.load, session.unit)} × {p.target}</strong></p>; })()}
+          <RampLine plan={planned} current={setCount} exerciseId={planned.exerciseId} unit={session.unit}/>
           {planned.suggestion && <p className="mv-note mv-note--coach">{planned.suggestion}</p>}
         </> : <p className="mv-center mv-soft">{restLines[session.logs.length % restLines.length]}</p>}
         {session.timer && <MoveRestTimer timer={session.timer} upNext={<UpNext session={session}/>}
@@ -89,7 +102,7 @@ export function MoveSessionView({ session, change, busy, history = [], youth }: 
           <span className="mv-kicker">Exercise {session.exerciseIndex + 1} of {session.plan.length}</span>
           <h2>{exercise.name}</h2>
           <div className="mv-target">
-            <span className="mv-pill mv-pill--brand"><Target aria-hidden/>{planned.target} {exercise.measure}{exercise.perSide ? ' per side' : ''}</span>
+            <span className="mv-pill mv-pill--brand"><Target aria-hidden/>{current.target} {exercise.measure}{exercise.perSide ? ' per side' : ''}</span>
             <span className="mv-pill">Set {setCount + 1} of {planned.sets}</span>
             <span className="mv-dots" aria-hidden="true">{Array.from({length:planned.sets},(_,i)=><i key={i} data-done={i < setCount || undefined} data-live={i === setCount || undefined}/>)}</span>
           </div>
@@ -101,7 +114,8 @@ export function MoveSessionView({ session, change, busy, history = [], youth }: 
           <ol>{exercise.cues.map(cue => <li key={cue}>{cue}</li>)}</ol>
         </details>
         {planned.suggestion && <p className="mv-note mv-note--coach">{planned.suggestion}</p>}
-        {planned.suggestedLoad != null && <p className="mv-today-target"><TrendingUp aria-hidden/><span>{setCount ? 'This set' : 'Today'}</span><strong>{planned.suggestedLoad} {session.unit} × {planned.target}</strong></p>}
+        {current.load != null && <p className="mv-today-target"><TrendingUp aria-hidden/><span>{setLabel(current, setCount + 1, setCount === 0)}</span><strong>{loadText(planned.exerciseId, current.load, session.unit)} × {current.target}</strong></p>}
+        <RampLine plan={planned} current={setCount} exerciseId={planned.exerciseId} unit={session.unit}/>
         {previous && <p className="mv-previous"><History aria-hidden/><span>Last time ({new Date(previous.at).toLocaleDateString(undefined,{month:'short',day:'numeric'})})</span><strong>{describeSets(previous)}</strong></p>}
         <SetForm key={session.id + ':' + session.exerciseIndex + ':' + setCount} session={session} busy={busy} change={change} previous={previous} youth={youth}/>
         <div className="mv-side-actions">
@@ -133,16 +147,18 @@ function SetForm({session, busy, change, previous, youth}: Props & { previous?: 
   const [method, setMethod] = useState<'manual'|'camera'>('manual');
   // Start from the weight VYBE set for this set (from your last set, or your history), else this workout's last weight.
   const earlier = session.logs.filter(log => log.planIndex === session.exerciseIndex && log.load != null).at(-1);
-  const [load, setLoad] = useState(exercise.usesLoad ? step.suggestedLoad != null ? String(step.suggestedLoad) : earlier?.load != null ? String(earlier.load) : '' : '');
+  const now = setPlan(step, session.logs.filter(log => log.planIndex === session.exerciseIndex).length, session.unit);
+  const [load, setLoad] = useState(exercise.usesLoad ? now.load != null ? String(now.load) : earlier?.load != null ? String(earlier.load) : '' : '');
   const setNumber = session.logs.filter(log => log.planIndex === session.exerciseIndex).length;
   const lastMatch = previous?.sets[Math.min(setNumber, (previous?.sets.length ?? 1) - 1)];
   const sameUnit = lastMatch && (lastMatch.load == null || lastMatch.unit === session.unit);
-  const [effort, setEffort] = useState<MoveEffort>('moderate');
+  // Build-up sets should feel easy; the top set is where the effort goes.
+  const [effort, setEffort] = useState<MoveEffort>(now.ramp && !now.top ? 'easy' : 'moderate');
   const [pain, setPain] = useState(false);
   const [error, setError] = useState('');
   const bump = (delta: number) => {
     const current = Number(amount);
-    const base = amount === '' || !Number.isFinite(current) ? step.target - (delta > 0 ? delta : 0) : current;
+    const base = amount === '' || !Number.isFinite(current) ? now.target - (delta > 0 ? delta : 0) : current;
     setAmount(String(Math.min(max, Math.max(1, base + delta))));
     setMethod('manual');
   };
@@ -171,16 +187,16 @@ function SetForm({session, busy, change, previous, youth}: Props & { previous?: 
       <div className="mv-stepper__row">
         <button type="button" className="mv-stepper__btn" aria-label={'One fewer ' + exercise.measure.replace(/s$/, '')} disabled={busy} onClick={() => bump(-1)}><Minus aria-hidden/></button>
         <input id={'mv-amount-' + session.id} className="mv-stepper__value" type="number" min="1" max={max} step="1" required inputMode="numeric"
-          placeholder={String(step.target)} value={amount} onChange={e => {setAmount(e.target.value); setMethod('manual');}}/>
+          placeholder={String(now.target)} value={amount} onChange={e => {setAmount(e.target.value); setMethod('manual');}}/>
         <button type="button" className="mv-stepper__btn" aria-label={'One more ' + exercise.measure.replace(/s$/, '')} disabled={busy} onClick={() => bump(1)}><Plus aria-hidden/></button>
       </div>
-      {amount !== String(step.target) && <button type="button" className="mv-hit" onClick={() => {setAmount(String(step.target)); setMethod('manual');}}>
-        <Target aria-hidden/>I hit the target · {step.target}</button>}
+      {amount !== String(now.target) && <button type="button" className="mv-hit" onClick={() => {setAmount(String(now.target)); setMethod('manual');}}>
+        <Target aria-hidden/>I hit the target · {now.target}</button>}
       {lastMatch && sameUnit && <button type="button" className="mv-hit" onClick={() => {setAmount(String(Math.min(max, lastMatch.amount))); if (lastMatch.load != null && exercise.usesLoad) setLoad(String(lastMatch.load)); setMethod('manual');}}>
         <History aria-hidden/>Same as last time · {lastMatch.amount}{lastMatch.load != null && exercise.usesLoad ? ' × ' + lastMatch.load + ' ' + lastMatch.unit : ''}</button>}
       {method === 'camera' && <small className="mv-soft">Counted with Auto Count. Adjust it if it looks off.</small>}
     </div>
-    {exercise.usesLoad && <label className="mv-load">{step.suggestedLoad != null ? 'Weight (' + session.unit + ')' : 'Load (' + session.unit + ', optional)'}<input type="number" min="0" step="any" inputMode="decimal" value={load} onChange={e => setLoad(e.target.value)} /></label>}
+    {exercise.usesLoad && <label className="mv-load">{(dumbbellPairs.has(step.exerciseId) ? 'Weight, both dumbbells (' : step.suggestedLoad != null ? 'Weight (' : 'Load (') + session.unit + (step.suggestedLoad != null || dumbbellPairs.has(step.exerciseId) ? ')' : ', optional)')}<input type="number" min="0" step="any" inputMode="decimal" value={load} onChange={e => setLoad(e.target.value)} />{dumbbellPairs.has(step.exerciseId) && Number(load) > 0 && <small className="mv-soft">{Math.round(Number(load) / 2 * 100) / 100} {session.unit} in each hand</small>}</label>}
     <fieldset className="mv-effort"><legend>Effort</legend><div className="mv-effort__row">
       {efforts.map(e => <label key={e.value} data-effort={e.value} className="mv-effort__card">
         <input type="radio" name={'effort-' + session.id} value={e.value} checked={effort === e.value} onChange={() => setEffort(e.value)}/>

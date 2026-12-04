@@ -143,3 +143,10 @@
 .mv-page .mv-nexttargets__target { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
 .mv-page .mv-nexttargets__list small { color: hsl(var(--muted-foreground)); font-size: .82rem; line-height: 1.35; }
 @media (min-width: 40rem) { .mv-page .mv-nexttargets__list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Light-to-heavy sets: one chip per set, the current one filled. */
+.mv-page .mv-ramp { display: flex; gap: .4rem; margin: 0; padding: 0; list-style: none; }
+.mv-page .mv-ramp li { flex: 1; display: grid; justify-items: center; gap: .1rem; padding: .45rem .3rem; border-radius: .8rem; border: 1px solid hsl(var(--foreground) / .12); color: hsl(var(--muted-foreground)); font-size: .78rem; text-align: center; }
+.mv-page .mv-ramp li b { font-size: 1.05rem; color: hsl(var(--foreground)); font-variant-numeric: tabular-nums; }
+.mv-page .mv-ramp li[data-done] { opacity: .55; }
+.mv-page .mv-ramp li[data-current] { border-color: var(--mv-primary); background: var(--mv-grad-soft); color: hsl(var(--foreground)); }

@@ -1,3 +1,18 @@
+## December 4, 2026 - Light-to-heavy sets that relearn the top weight (local, not published)
+
+- Owner ask: start each lift lighter and build up, e.g. dumbbell RDL 40 lb (20 + 20) × 12, then 60 × 8, then 80 × 4, for every workout, learning from "too hard".
+- `rampFor` / `setPlan` in `moveProgression.ts`: loaded lifts with 2–3 sets and a top set of 10 reps or fewer are an ascending pyramid. The plan entry's `target` and `suggestedLoad` stay the **top set** (so next-week `prescribe` and stored sessions are unchanged); each set's reps and weight are derived: 3 sets = 12 / mid / top reps at 50% / 75% / 100%, 2 sets = 12 / top at 60% / 100%. No new session fields.
+- `learnTopSet` after each build-up set: easy and all reps = only a floor (top can rise, never drops); solid = follows the estimate up or down; hard or short = comes down, never up. ±caps +25% (+10% under 18) / −20%, no rise on lighter days. First time: an easy first set puts the top at about twice its weight (40 × 12 → 80 top → 60 × 8 next). Rest before a build-up set 90 s, before a top set of 6 or fewer 180 s.
+- Plans: weighted moves get 3 sets; top reps by goal: strength/power/health/abs/posture 12 / 8 / 4 (12 / 9 / 6 for new lifters and under-18s), muscle 12 / 10 / 8, stamina 15 / 12 / 10. Bodyweight moves keep straight sets.
+- Dumbbell pairs (RDL, bench, shoulder press): weight is the total, shown "40 lb (20 + 20)", input labelled "Weight, both dumbbells" with "20 lb in each hand"; steps are 10 lb / 4 kg (one step per hand). Progression now steps to the next real weight (an off-grid 25 lb goes to 30, 20 lb in kg goes 9.07 → 10 kg, not 15).
+- Workout screen: a chip row of the three sets (current one highlighted), "Build-up set 2" / "Top set" labels, build-up sets default to Easy effort, rest screen shows "Next set" / "Next: top set". Setup lists "12 / 8 / 4 reps, light to heavy up to 80 lb (40 + 40)".
+- Checks: pyramid, learning, cap and whole-workout tests; live render test of 40 × 12 → 60 × 8 → 80 × 4. `npm run typecheck`, Functions `tsc`, `npm run build`, `npm run test` (5743 passed), `npm run lint`. Not checked signed in or on the phone.
+
+Next three tasks
+1. Owner says publish: deploy `moveWorkoutReward` and `warmSocialReaders` (diff against live first), then hosting.
+2. On the phone: run a plan workout and confirm the 12 / 8 / 4 build-up with filled-in weights and the rest ring without a square edge.
+3. Owner adds a birthday under Train so adult 12 / 8 / 4 and adult increases apply.
+
 ## December 4, 2026 - Goal shapes each workout's moves, order and dose; rest-dial glow seam (local, not published)
 
 - Owner ask: make the plan actually customize workouts (moves and order) to the goal. Before, every goal got the same six moves in the same slot order, and new lifters and under-18s (the owner, with no birthday saved) always got 2 x 12 whatever the goal.

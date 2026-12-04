@@ -12,22 +12,34 @@ function Fixture({ initial, youth }: { initial: MoveSession; youth?: boolean }) 
     <button type="button" onClick={() => setSession(s => nextAfterRest(s))}>Skip rest</button></>;
 }
 
-describe('set-to-set weights in a live workout', () => {
-  it('sets the next set from the one just logged and opens it at that weight', () => {
-    const session = beginSets(createSession({ id: 'live', routine: 'A', readiness: 'ready', minutes: 45, experience: 'regular', unit: 'lb', youth: false,
-      custom: [{ exerciseId: 'leg-press', sets: 3, target: 8 }] }));
-    render(<Fixture initial={session} youth={false}/>);
-    fireEvent.change(screen.getByLabelText('Reps completed'), { target: { value: '12' } });
-    fireEvent.change(screen.getByLabelText(/Load \(lb/), { target: { value: '140' } });
-    fireEvent.click(screen.getByRole('radio', { name: /Easy/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Log set' }));
+const logIt = (reps: string, load?: string) => {
+  fireEvent.change(screen.getByLabelText('Reps completed'), { target: { value: reps } });
+  if (load) fireEvent.change(screen.getByLabelText(/Weight, both dumbbells/), { target: { value: load } });
+  fireEvent.click(screen.getByRole('button', { name: 'Log set' }));
+};
 
-    expect(screen.getByText('160 lb × 8').closest('p')?.textContent).toBe('Next set160 lb × 8');
-    expect(screen.getByText('160 lb × 8')).toBeTruthy();
-    expect(screen.getByText(/that weight is too light for 8 reps/)).toBeTruthy();
+describe('light-to-heavy sets in a live workout', () => {
+  it('builds 40 × 12 → 60 × 8 → 80 × 4 on dumbbell Romanian deadlifts and fills each weight in', () => {
+    const session = beginSets(createSession({ id: 'live', routine: 'A', readiness: 'ready', minutes: 45, experience: 'regular', unit: 'lb', youth: false,
+      custom: [{ exerciseId: 'dumbbell-romanian-deadlift', sets: 3, target: 4 }] }));
+    render(<Fixture initial={session} youth={false}/>);
+    // Build-up sets default to easy.
+    expect((screen.getByRole('radio', { name: /Easy/ }) as HTMLInputElement).checked).toBe(true);
+    logIt('12', '40');
+
+    expect(screen.getByText('60 lb (30 + 30) × 8').closest('p')?.textContent).toBe('Next set60 lb (30 + 30) × 8');
+    expect(screen.getByLabelText('Light to heavy sets').textContent).toContain('80 lb (40 + 40)');
 
     fireEvent.click(screen.getByRole('button', { name: 'Skip rest' }));
-    expect((screen.getByLabelText(/Weight \(lb/) as HTMLInputElement).value).toBe('160');
-    expect(screen.getByText('This set')).toBeTruthy();
+    expect((screen.getByLabelText(/Weight, both dumbbells/) as HTMLInputElement).value).toBe('60');
+    expect(screen.getByText('30 lb in each hand')).toBeTruthy();
+    expect(screen.getByText('Build-up set 2')).toBeTruthy();
+    logIt('8');
+
+    expect(screen.getByText('Next: top set')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Skip rest' }));
+    expect((screen.getByLabelText(/Weight, both dumbbells/) as HTMLInputElement).value).toBe('80');
+    expect(screen.getByText('Top set')).toBeTruthy();
+    expect((screen.getByRole('radio', { name: /Moderate/ }) as HTMLInputElement).checked).toBe(true);
   });
 });

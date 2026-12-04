@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { BatteryMedium, Dumbbell, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ExerciseThumb } from './ExerciseMotion';
+import { loadText, setPlan } from './moveProgression';
 import { createSession, exerciseCatalog, moveRoutines, type MoveCustomExercise, type MoveSession } from './moveWorkout';
 
 type Props = { entries: MoveSession[]; onStart: (session: MoveSession) => void; onCancel: () => void; busy: boolean; youth?: boolean; preset?:{routine:'A'|'B';minutes:number;equipment?:string[];days?:1|2|3;swap?:string;custom?:MoveCustomExercise[];title?:string}; gym?:{name:string;equipment:string[]}|null };
@@ -50,7 +51,9 @@ export function MoveSetup({ entries, onStart, onCancel, busy, youth, preset, gym
   const moves = live && <section className="mv-buddy mv-flow mv-setup__moves" aria-label="Your session">
     <h3>{planned.length ? 'Today’s moves from your plan' : 'Your ' + minutes + '-minute session'}</h3>
     <ol className="mv-plan-list">{live.plan.map(step => { const ex = exerciseCatalog[step.exerciseId]; return <li key={step.exerciseId}><ExerciseThumb id={step.exerciseId}/><div>
-      <b>{ex.name}</b> · {step.sets} × {step.target} {ex.measure}{ex.perSide ? ' per side' : ''}{step.suggestedLoad != null ? ' @ ' + step.suggestedLoad + ' ' + live.unit : ''}</div></li>; })}</ol>
+      <b>{ex.name}</b> · {(() => { const sets = Array.from({ length: step.sets }, (_, i) => setPlan(step, i, live.unit));
+        if (sets[0].ramp) return sets.map(p => p.target).join(' / ') + ' ' + ex.measure + (ex.perSide ? ' per side' : '') + ', light to heavy' + (sets.at(-1)!.load != null ? ' up to ' + loadText(step.exerciseId, sets.at(-1)!.load!, live.unit) : '');
+        return step.sets + ' × ' + step.target + ' ' + ex.measure + (ex.perSide ? ' per side' : '') + (step.suggestedLoad != null ? ' @ ' + loadText(step.exerciseId, step.suggestedLoad, live.unit) : ''); })()}</div></li>; })}</ol>
     {swapped.length > 0 && <p className="mv-note" role="status">{swapped.map(id => exerciseCatalog[id].name).join(', ')} {swapped.length === 1 ? 'was' : 'were'} swapped because the equipment for {swapped.length === 1 ? 'it' : 'them'} isn’t ticked below. Tick it to keep your plan.</p>}
   </section>;
   return <form className="mv-panel mv-flow" onSubmit={(event:FormEvent)=>{event.preventDefault();prepare();}}>

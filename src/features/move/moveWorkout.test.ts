@@ -174,7 +174,8 @@ describe('history-based progression', () => {
     const planned = workout({ history }).plan[0];
     expect(planned).toMatchObject({ exerciseId: 'leg-press', target: 8, sets: 2, suggestedLoad: 30 });
     expect(planned.suggestion).toContain('Go up to 30 lb');
-    expect(workout({ history, unit: 'kg' }).plan[0].suggestedLoad).toBe(15);
+    // 20 lb is 9.07 kg: the next real 5 kg plate step is 10 kg, not 15.
+    expect(workout({ history, unit: 'kg' }).plan[0].suggestedLoad).toBe(10);
     expect(convertMoveLoad(10, 'kg', 'lb')).toBe(22.05);
     expect(convertMoveLoad(0, 'lb', 'kg')).toBe(0);
   });
@@ -191,7 +192,7 @@ describe('history-based progression', () => {
     const missed = perform(workout({ now: start - day, id: 'missed' }), () => ({ amount: 6 }));
     expect(entry([first, missed])).toMatchObject({ target: 8, suggestedLoad: 10 });
     expect(entry([]).suggestedLoad).toBeNull();
-    expect(entry([]).suggestion).toContain('10 times');
+    expect(entry([]).suggestion).toContain('start light');
     expect(workout({ history, experience: 'regular', minutes: 45, youth: false }).plan[0]).toMatchObject({ target: 8, sets: 3, suggestedLoad: 30 });
   });
 

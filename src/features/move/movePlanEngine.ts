@@ -6,6 +6,7 @@
  * never changes doses. Plans stay conservative: no calorie targets, no loads,
  * and young or unknown-age users get the youth guidance (WHO, NSCA, AASM).
  */
+import { rampFor } from './moveProgression';
 import { exerciseCatalog, moveRoutines, type MoveCustomExercise, type MoveRoutine, type MoveSession } from './moveWorkout';
 
 export const planGoals = [
@@ -154,6 +155,10 @@ export function planStyle(goals: readonly PlanGoal[]): PlanStyle {
  * - Dose: muscle about 10 hard sets per muscle a week at 6–12 reps (Schoenfeld 2017) -> 3 x 10; strength 4–6 reps
  *   once technique is solid (ACSM 2009) -> 3 x 6; power 3 x 5 moved fast; stamina 10–15+ reps -> 2 x 15.
  *   New lifters and under-18s stay at 1–3 sets of 8–15 controlled reps (ACSM 2009, NSCA youth 2009).
+ * - Weighted moves use 3 light-to-heavy sets (ascending pyramid): 12 reps at about half the top weight, then
+ *   about three quarters, then the top set: 12 / 8 / 4 for strength, 12 / 9 / 6 for new lifters and under-18s
+ *   (NSCA youth: 6+ reps), 12 / 10 / 8 for muscle, 15 / 12 / 10 for stamina. The light sets warm up and let
+ *   each session relearn the top weight (`learnTopSet`).
  * - Rest follows reps: about 3 min for sets of 6 or fewer, 90 s for 8–12, 60 s for 15.
  * Every move keeps its own routine slot so rewards still validate, and only owned equipment is used.
  */
@@ -223,6 +228,12 @@ export function planWorkouts(plan: WeeklyPlan): PlanWorkout[] {
       if (ex.measure === 'seconds') {
         const target = Math.min(60, hold + (style === 'endurance' || coreFocus ? 15 : 0));
         return { exerciseId: id, sets, target, note: `${sets} x ${target} s hold, brace and breathe` };
+      }
+      // Weighted moves build light to heavy over 3 sets to a top set set by the goal (12 / 8 / 4 for strength).
+      if (ex.usesLoad && !trunk) {
+        const top = style === 'muscle' ? 8 : style === 'endurance' ? 10 : careful ? 6 : 4;
+        const ramp = rampFor(id, 3, top)!;
+        return { exerciseId: id, sets: 3, target: top, note: ramp.reps.join(' / ') + ' reps, light to heavy. Easy, easy, then your top set' };
       }
       const target = trunk ? (style === 'endurance' ? 15 : input.youth ? 12 : 10) : dose.reps;
       const note = trunk ? `${sets} x ${target}${ex.perSide ? ' per side' : ''}, slow and controlled` : group === 'pull' && backFocus && sets !== dose.sets ? `${sets} x ${target}, squeeze your shoulder blades` : dose.note;
