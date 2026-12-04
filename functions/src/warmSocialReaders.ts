@@ -4,10 +4,11 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
  * Owner decision (December 3, 2026): keep the hot social readers awake instead of paying
  * for minInstances. Cloud Run shuts an idle instance down after ~15 minutes, and the next
  * comment or feed open waited ~3 s for a cold start. A signed-out ping every 5 minutes boots
- * (or keeps) one instance; each reader checks auth first, so the ping reads no data.
+ * (or keeps) one instance; each function checks auth first, so the ping reads no data and calls no AI.
  * One warm instance serves up to 40 people at once (concurrency 40).
  */
-export const warmedReaders = ['readPostComments', 'readPostCommentCounts', 'readSocialFeed', 'readSocialPostList'] as const;
+// gymBroCoach added December 3, 2026 (owner decision): a cold coach made the first web lookup take ~28 s.
+export const warmedReaders = ['readPostComments', 'readPostCommentCounts', 'readSocialFeed', 'readSocialPostList', 'gymBroCoach'] as const;
 
 export function readerUrl(project: string, name: string) {
   return `https://us-central1-${project}.cloudfunctions.net/${name}`;

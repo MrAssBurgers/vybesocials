@@ -6,7 +6,7 @@ Publish
 - Not verified: a translated comment (no foreign-language comment was available).
 
 Next three tasks
-1. If coach lookups stay slow, add `gymBroCoach` to `warmSocialReaders` or lower the web-search budget.
+1. Done locally (owner said keep it warm): `gymBroCoach` added to `warmSocialReaders`. Deploy `functions:warmSocialReaders` on the next publish.
 2. Owner: add the real equipment for The Rec at The Lakefront under My plan → Add equipment.
 3. Look into the "Creator Platform Rules QA" workflow, which fails on every push.
 
