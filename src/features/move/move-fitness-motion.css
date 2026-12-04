@@ -1,0 +1,260 @@
+/* Fitness motion layer (December 2026).
+   Idea: a running track. Sections are lanes, the active-tab marker changes lanes, and each screen opens with a short starting-gun stagger.
+   Almost everything else answers a tap. Every duration scales with Design Your Vybe animation speed (--anim-speed),
+   and all of it switches off for reduced motion, Vybe "Reduce motion", and animation speed "None". */
+
+.mv-page { --mv-t: var(--anim-speed, 1); }
+
+/* ---------- One centered column for the dashboard ---------- */
+.mv-wrap[data-view=dashboard] { max-width: 50rem; }
+.mv-wrap[data-view=dashboard] .mv-scene > *,
+.mv-wrap[data-view=dashboard] .mv-scene > .mv-flow,
+.mv-wrap[data-view=dashboard] .mv-today,
+.mv-wrap[data-view=dashboard] .mv-scene .mv-flow.mv-panel { max-width: none; width: 100%; }
+.mv-scene { min-width: 0; }
+
+/* ---------- Tabs: the lane marker ---------- */
+/* The nav opts out of the runtime contrast guard (data-no-auto-contrast): it samples the moving lane behind the labels and would force stale colors. */
+.mv-page .mv-tabs--five { position: relative; isolation: isolate; overflow: hidden; }
+.mv-page .mv-tabs--five button { position: relative; z-index: 1; transition: color calc(.25s * var(--mv-t)) var(--mv-ease), transform calc(.15s * var(--mv-t)) var(--mv-ease); }
+.mv-page .mv-tabs--five button[aria-pressed=true] { background: transparent; box-shadow: none; animation: none; color: var(--mv-on-primary); }
+.mv-page .mv-tabs--five button[aria-pressed=true] svg { color: currentColor; animation: mv-hop calc(.5s * var(--mv-t)) var(--mv-spring); }
+.mv-page .mv-tabs--five:not([data-lane]) button[aria-pressed=true] { background: var(--mv-grad); }
+.mv-tabs__lane { position: absolute; z-index: 0; top: .3rem; bottom: .3rem; left: .3rem; width: calc((100% - .6rem - .8rem) / 5); border-radius: 999px;
+  background: var(--mv-grad); box-shadow: 0 8px 22px -10px var(--mv-primary), inset 0 1px 0 hsl(0 0% 100% / .25);
+  transform: translateX(calc(var(--tab-i, 0) * (100% + .2rem)));
+  transition: transform calc(.48s * var(--mv-t)) var(--mv-spring), opacity calc(.2s * var(--mv-t)); }
+.mv-tabs__lane::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(100deg, transparent 30%, hsl(0 0% 100% / .35) 50%, transparent 70%);
+  background-size: 250% 100%; animation: mv-sheen calc(.9s * var(--mv-t)) var(--mv-ease) both; }
+.mv-tabs:not([data-lane]) .mv-tabs__lane { opacity: 0; }
+
+/* Header buttons */
+.mv-page .mv-headbtn { transition: transform calc(.2s * var(--mv-t)) var(--mv-spring), background-color calc(.2s * var(--mv-t)), border-color calc(.2s * var(--mv-t)); }
+.mv-page .mv-headbtn:hover { border-color: var(--mv-primary); }
+.mv-page .mv-headbtn:first-child:hover svg, .mv-page .mv-headbtn[aria-pressed=true]:first-child svg { animation: mv-twinkle calc(.7s * var(--mv-t)) var(--mv-ease); }
+.mv-page .mv-headbtn[aria-label="Fitness settings"] svg { transition: transform calc(.45s * var(--mv-t)) var(--mv-spring); }
+.mv-page .mv-headbtn[aria-label="Fitness settings"]:hover svg, .mv-page .mv-headbtn[aria-label="Fitness settings"][aria-pressed=true] svg { transform: rotate(90deg); }
+.mv-score-chip { position: relative; overflow: hidden; }
+.mv-score-chip::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(100deg, transparent 35%, hsl(0 0% 100% / .28) 50%, transparent 65%);
+  background-size: 260% 100%; animation: mv-sheen calc(1.4s * var(--mv-t)) var(--mv-ease) calc(.4s * var(--mv-t)) both; }
+
+/* ---------- Starting gun: each screen's blocks arrive in order ---------- */
+.mv-scene > .mv-tab-pane, .mv-scene > .mv-today { animation: none; }
+.mv-scene > .mv-tab-pane > *, .mv-scene > .mv-today > *, .mv-scene > .mv-panel, .mv-scene > section {
+  animation: mv-start calc(.5s * var(--mv-t)) var(--mv-ease) backwards; animation-delay: calc(var(--mv-n, 0) * 60ms * var(--mv-t)); }
+.mv-scene > * > :nth-child(2), .mv-scene > :nth-child(2) { --mv-n: 1; }
+.mv-scene > * > :nth-child(3), .mv-scene > :nth-child(3) { --mv-n: 2; }
+.mv-scene > * > :nth-child(4), .mv-scene > :nth-child(4) { --mv-n: 3; }
+.mv-scene > * > :nth-child(5), .mv-scene > :nth-child(5) { --mv-n: 4; }
+.mv-scene > * > :nth-child(6), .mv-scene > :nth-child(6) { --mv-n: 5; }
+.mv-scene > * > :nth-child(n+7), .mv-scene > :nth-child(n+7) { --mv-n: 6; }
+/* Inner panels keep their own entrance off so blocks don't animate twice. */
+.mv-scene .mv-todaycard > .mv-panel, .mv-scene .mv-dashboard > .mv-panel { animation: none; }
+
+/* Hero: the lanes sweep, the CTA arrow keeps running */
+.mv-hero .mv-cta { position: relative; overflow: hidden; }
+.mv-hero .mv-cta::before { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 35%, hsl(0 0% 100% / .3) 50%, transparent 65%);
+  background-size: 260% 100%; animation: mv-sheen calc(1.1s * var(--mv-t)) var(--mv-ease) calc(.6s * var(--mv-t)) both; pointer-events: none; }
+.mv-hero .mv-cta:hover svg { transform: translateX(4px); }
+.mv-hero__plan li { transition: transform calc(.25s * var(--mv-t)) var(--mv-spring); }
+.mv-hero__plan li:hover { transform: translateY(-3px); }
+.mv-hero__plan li[data-done] .mv-thumb { box-shadow: 0 0 0 2px var(--mv-cyan); }
+
+/* ---------- Today ---------- */
+.mv-page .mv-rest > svg { animation: mv-float calc(4s * var(--mv-t)) ease-in-out infinite; }
+.mv-page .mv-scale label { transition: transform calc(.25s * var(--mv-t)) var(--mv-spring), background-color calc(.2s * var(--mv-t)), border-color calc(.2s * var(--mv-t)); }
+.mv-page .mv-scale label:hover { border-color: var(--mv-primary); }
+.mv-page .mv-scale label:active { transform: scale(.92); }
+.mv-page .mv-scale label[data-on] { animation: mv-choose calc(.45s * var(--mv-t)) var(--mv-spring); box-shadow: 0 8px 18px -10px var(--mv-primary); }
+.mv-page .mv-scale label[data-on]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 2px solid var(--mv-primary); animation: mv-ring-out calc(.55s * var(--mv-t)) var(--mv-ease) forwards; pointer-events: none; }
+.mv-page .mv-note--coach { animation: mv-slide-in calc(.4s * var(--mv-t)) var(--mv-ease); }
+.mv-page .mv-quick button { position: relative; overflow: hidden; transition: transform calc(.2s * var(--mv-t)) var(--mv-spring), border-color calc(.2s * var(--mv-t)), background-color calc(.2s * var(--mv-t)); }
+.mv-page .mv-quick button:hover { border-color: var(--mv-primary); transform: translateY(-2px); }
+.mv-page .mv-quick button:hover svg { animation: mv-hop calc(.5s * var(--mv-t)) var(--mv-spring); }
+.mv-page .mv-quick button:active { transform: scale(.94); }
+.mv-splash { position: absolute; left: 50%; top: 32%; width: 0; height: 0; pointer-events: none; }
+.mv-splash::before { content: ""; position: absolute; left: -1.4rem; top: -1.4rem; width: 2.8rem; height: 2.8rem; border-radius: 50%; border: 2px solid hsl(var(--neon-cyan, var(--accent)) / .8);
+  animation: mv-burst calc(.6s * var(--mv-t)) var(--mv-ease) forwards; }
+.mv-splash i { position: absolute; width: .6rem; height: .8rem; margin: -.4rem 0 0 -.3rem; border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+  background: var(--mv-cyan); box-shadow: 0 0 8px var(--mv-cyan);
+  animation: mv-drop calc(.8s * var(--mv-t)) var(--mv-ease) forwards; }
+.mv-splash i:nth-child(1) { --dx: -3.4rem; --dy: -.5rem; }
+.mv-splash i:nth-child(2) { --dx: -1.9rem; --dy: -.95rem; animation-delay: calc(30ms * var(--mv-t)); }
+.mv-splash i:nth-child(3) { --dx: 0rem; --dy: -1.1rem; animation-delay: calc(15ms * var(--mv-t)); }
+.mv-splash i:nth-child(4) { --dx: 1.9rem; --dy: -.95rem; animation-delay: calc(45ms * var(--mv-t)); }
+.mv-splash i:nth-child(5) { --dx: 3.4rem; --dy: -.5rem; animation-delay: calc(20ms * var(--mv-t)); }
+.mv-page .mv-schedule li { transition: transform calc(.25s * var(--mv-t)) var(--mv-spring); }
+.mv-page .mv-schedule li { animation: mv-start calc(.45s * var(--mv-t)) var(--mv-ease) backwards; }
+.mv-page .mv-schedule li:nth-child(2) { animation-delay: calc(40ms * var(--mv-t)); } .mv-page .mv-schedule li:nth-child(3) { animation-delay: calc(80ms * var(--mv-t)); }
+.mv-page .mv-schedule li:nth-child(4) { animation-delay: calc(120ms * var(--mv-t)); } .mv-page .mv-schedule li:nth-child(5) { animation-delay: calc(160ms * var(--mv-t)); }
+.mv-page .mv-schedule li:nth-child(6) { animation-delay: calc(200ms * var(--mv-t)); } .mv-page .mv-schedule li:nth-child(7) { animation-delay: calc(240ms * var(--mv-t)); }
+.mv-page .mv-schedule li[aria-current=date] b { animation: mv-glow calc(2.6s * var(--mv-t)) ease-in-out infinite; }
+.mv-page .mv-schedule li[data-done] b::after { animation: mv-pop calc(.5s * var(--mv-t)) var(--mv-spring) calc(.35s * var(--mv-t)) both; }
+.mv-page .mv-arrange li { transition: opacity calc(.2s * var(--mv-t)); }
+.mv-page .mv-today__edit > section { animation: mv-unfold calc(.35s * var(--mv-t)) var(--mv-ease); transform-origin: top; }
+
+/* Stats and highlights */
+.mv-stats li { transition: transform calc(.25s * var(--mv-t)) var(--mv-spring); }
+.mv-stats li:hover { transform: translateY(-2px); }
+.mv-stats li:hover svg { animation: mv-hop calc(.5s * var(--mv-t)) var(--mv-spring); }
+.mv-count { font-variant-numeric: tabular-nums; }
+
+/* ---------- Water ---------- */
+.mv-page .mv-water__glasses i { position: relative; overflow: hidden; background: transparent; }
+.mv-page .mv-water__glasses i::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, hsl(var(--neon-cyan, var(--accent)) / .45), hsl(var(--neon-cyan, var(--accent)) / .9));
+  transform: translateY(101%); transition: transform calc(.5s * var(--mv-t)) var(--mv-ease); }
+.mv-page .mv-water__glasses i[data-full] { background: transparent; }
+.mv-page .mv-water__glasses i[data-full]::before { transform: none; transition-delay: calc(var(--i, 0) * 35ms * var(--mv-t)); }
+.mv-page .mv-water__glasses i::after { content: ""; position: absolute; left: -50%; right: -50%; top: -.35rem; height: .7rem; border-radius: 45%; background: hsl(var(--background) / .55); opacity: 0; }
+.mv-page .mv-water__glasses i[data-fresh]::before { animation: mv-pour calc(.7s * var(--mv-t)) var(--mv-ease); }
+.mv-page .mv-water__glasses i[data-fresh]::after { opacity: 1; animation: mv-wave calc(1s * var(--mv-t)) var(--mv-ease) forwards; }
+.mv-page .mv-water__glasses i[data-fresh] { animation: mv-choose calc(.5s * var(--mv-t)) var(--mv-spring); }
+
+/* ---------- Fuel ---------- */
+.mv-page .mv-macros li { animation: mv-start calc(.45s * var(--mv-t)) var(--mv-ease) backwards; }
+.mv-page .mv-macros li:nth-child(2) { animation-delay: calc(50ms * var(--mv-t)); } .mv-page .mv-macros li:nth-child(3) { animation-delay: calc(100ms * var(--mv-t)); } .mv-page .mv-macros li:nth-child(4) { animation-delay: calc(150ms * var(--mv-t)); }
+.mv-page .mv-mealgroup li { animation: mv-slide-in calc(.35s * var(--mv-t)) var(--mv-ease) backwards; }
+.mv-page .mv-mealgroup h3 { text-transform: none; letter-spacing: 0; font-size: .85rem; font-weight: 700; }
+.mv-page .mv-chip { transition: transform calc(.2s * var(--mv-t)) var(--mv-spring), background-color calc(.2s * var(--mv-t)), border-color calc(.2s * var(--mv-t)); }
+.mv-page .mv-chip:hover { border-color: var(--mv-primary); }
+.mv-page .mv-chip:active { transform: scale(.93); }
+.mv-page .mv-chip[aria-pressed=true] svg { animation: mv-beat calc(.5s * var(--mv-t)) var(--mv-spring); }
+.mv-page .mv-mealideas details[open] > :not(summary) { animation: mv-slide-in calc(.3s * var(--mv-t)) var(--mv-ease); }
+.mv-page .mv-mealideas summary { transition: color calc(.2s * var(--mv-t)); }
+.mv-page .mv-mealideas summary:hover { color: var(--mv-primary); }
+.mv-page .mv-seg label { transition: transform calc(.2s * var(--mv-t)) var(--mv-spring), background-color calc(.2s * var(--mv-t)); }
+.mv-page .mv-seg label:has(input:checked) { animation: mv-choose calc(.4s * var(--mv-t)) var(--mv-spring); }
+
+/* ---------- Train: library ---------- */
+.mv-page .mv-library__list > li { animation: mv-start calc(.4s * var(--mv-t)) var(--mv-ease) backwards; animation-delay: calc(min(var(--mv-k, 0), 8) * 30ms * var(--mv-t)); }
+.mv-page .mv-library__list > li:nth-child(2) { --mv-k: 1; } .mv-page .mv-library__list > li:nth-child(3) { --mv-k: 2; } .mv-page .mv-library__list > li:nth-child(4) { --mv-k: 3; }
+.mv-page .mv-library__list > li:nth-child(5) { --mv-k: 4; } .mv-page .mv-library__list > li:nth-child(6) { --mv-k: 5; } .mv-page .mv-library__list > li:nth-child(7) { --mv-k: 6; }
+.mv-page .mv-library__list > li:nth-child(n+8) { --mv-k: 7; }
+.mv-page .mv-library__list button { transition: background-color calc(.2s * var(--mv-t)), border-color calc(.2s * var(--mv-t)), transform calc(.2s * var(--mv-t)) var(--mv-spring); }
+.mv-page .mv-library__list button:hover { transform: translateX(3px); }
+.mv-page .mv-library__list button > svg { transition: transform calc(.25s * var(--mv-t)) var(--mv-spring); }
+.mv-page .mv-library__list button:hover > svg { transform: translateX(3px) scale(1.15); color: var(--mv-primary); }
+.mv-page .mv-library__list .mv-thumb { transition: transform calc(.3s * var(--mv-t)) var(--mv-spring); }
+.mv-page .mv-library__list button:hover .mv-thumb { transform: scale(1.06) rotate(-2deg); }
+.mv-page .mv-library-detail { animation: mv-slide-in calc(.38s * var(--mv-t)) var(--mv-ease); }
+.mv-page .mv-library-detail > * { animation: mv-start calc(.4s * var(--mv-t)) var(--mv-ease) backwards; }
+.mv-page .mv-library-detail > :nth-child(3) { animation-delay: calc(50ms * var(--mv-t)); } .mv-page .mv-library-detail > :nth-child(4) { animation-delay: calc(100ms * var(--mv-t)); }
+.mv-page .mv-library-detail > :nth-child(n+5) { animation-delay: calc(150ms * var(--mv-t)); }
+.mv-page .mv-library-detail .mv-tags li { animation: mv-pop calc(.4s * var(--mv-t)) var(--mv-spring) backwards; }
+.mv-page .mv-library-detail .mv-tags li:nth-child(2) { animation-delay: calc(50ms * var(--mv-t)); } .mv-page .mv-library-detail .mv-tags li:nth-child(3) { animation-delay: calc(100ms * var(--mv-t)); } .mv-page .mv-library-detail .mv-tags li:nth-child(4) { animation-delay: calc(150ms * var(--mv-t)); }
+.mv-page .mv-favbtn { position: relative; overflow: visible; }
+.mv-page .mv-favbtn[aria-pressed=true] svg { animation: mv-beat calc(.55s * var(--mv-t)) var(--mv-spring); }
+.mv-burst { position: absolute; inset: 15%; border-radius: 50%; pointer-events: none; border: 2px solid var(--mv-pink);
+  box-shadow: 0 -1.1rem 0 -.42rem var(--mv-pink), 0 1.1rem 0 -.42rem var(--mv-pink), 1.1rem 0 0 -.42rem var(--mv-pink), -1.1rem 0 0 -.42rem var(--mv-pink),
+    .8rem .8rem 0 -.45rem var(--mv-cyan), -.8rem -.8rem 0 -.45rem var(--mv-cyan), .8rem -.8rem 0 -.45rem var(--mv-cyan), -.8rem .8rem 0 -.45rem var(--mv-cyan);
+  animation: mv-burst calc(.6s * var(--mv-t)) var(--mv-ease) forwards; }
+.mv-page .mv-search input { transition: border-color calc(.2s * var(--mv-t)), box-shadow calc(.2s * var(--mv-t)); }
+.mv-page .mv-search input:focus { border-color: var(--mv-primary); box-shadow: 0 0 0 4px hsl(var(--primary) / .15); outline: none; }
+.mv-page .mv-search:focus-within svg { color: var(--mv-primary); }
+
+/* ---------- Progress ---------- */
+.mv-page .mv-recordtable li, .mv-page .mv-recordlist li { animation: mv-slide-in calc(.4s * var(--mv-t)) var(--mv-ease) backwards; }
+.mv-page .mv-recordtable li:nth-child(2) { animation-delay: calc(50ms * var(--mv-t)); } .mv-page .mv-recordtable li:nth-child(3) { animation-delay: calc(100ms * var(--mv-t)); }
+.mv-page .mv-recordtable li:nth-child(4) { animation-delay: calc(150ms * var(--mv-t)); } .mv-page .mv-recordtable li:nth-child(n+5) { animation-delay: calc(200ms * var(--mv-t)); }
+.mv-page .mv-recordtable li:first-child strong::before { content: ""; display: inline-block; width: .55rem; height: .55rem; margin-right: .45rem; border-radius: 50%; background: var(--mv-grad); vertical-align: .1em;
+  animation: mv-glow calc(2.6s * var(--mv-t)) ease-in-out infinite; }
+.mv-page .mv-bars i { transform-origin: bottom; animation: mv-grow-up calc(.7s * var(--mv-t)) var(--mv-spring) backwards; }
+.mv-chip-awards li { animation: mv-pop calc(.45s * var(--mv-t)) var(--mv-spring) backwards; }
+.mv-chip-awards li:nth-child(2) { animation-delay: calc(40ms * var(--mv-t)); } .mv-chip-awards li:nth-child(3) { animation-delay: calc(80ms * var(--mv-t)); }
+.mv-chip-awards li:nth-child(4) { animation-delay: calc(120ms * var(--mv-t)); } .mv-chip-awards li:nth-child(n+5) { animation-delay: calc(160ms * var(--mv-t)); }
+.mv-chip-awards li[data-earned=true] svg { animation: mv-twinkle calc(1.2s * var(--mv-t)) var(--mv-ease) calc(.4s * var(--mv-t)) both; }
+.mv-history-list li { animation: mv-slide-in calc(.35s * var(--mv-t)) var(--mv-ease) backwards; }
+.mv-history-list li button { transition: transform calc(.2s * var(--mv-t)) var(--mv-spring), background-color calc(.2s * var(--mv-t)); }
+.mv-history-list li button:hover { transform: translateX(3px); }
+
+/* ---------- Community and Coach ---------- */
+.mv-board li:hover img { animation: mv-hop calc(.5s * var(--mv-t)) var(--mv-spring); }
+.mv-page [role=alert] { animation: mv-nudge calc(.45s * var(--mv-t)) var(--mv-ease); }
+
+/* ---------- Session: logging ---------- */
+.mv-page .mv-previous { animation: mv-slide-in calc(.4s * var(--mv-t)) var(--mv-ease) backwards; animation-delay: calc(.12s * var(--mv-t)); }
+.mv-page .mv-undo { animation: mv-pop calc(.4s * var(--mv-t)) var(--mv-spring); }
+.mv-page .mv-undo svg { transition: transform calc(.35s * var(--mv-t)) var(--mv-spring); }
+.mv-page .mv-undo:hover svg { transform: rotate(-45deg); }
+.mv-page .mv-effort__card[aria-checked=true], .mv-page .mv-effort__card:has(input:checked) { animation: mv-choose calc(.45s * var(--mv-t)) var(--mv-spring); }
+.mv-page .mv-session-submit { position: relative; overflow: hidden; }
+.mv-page .mv-session-submit::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(100deg, transparent 35%, hsl(0 0% 100% / .25) 50%, transparent 65%);
+  background-size: 260% 100%; animation: mv-sheen calc(2.8s * var(--mv-t)) var(--mv-ease) calc(1s * var(--mv-t)) infinite; }
+.mv-page .mv-session-submit:disabled::after { display: none; }
+
+/* ---------- Settings ---------- */
+.mv-scene[data-scene=You] .mv-panel label { transition: background-color calc(.2s * var(--mv-t)), border-color calc(.2s * var(--mv-t)), transform calc(.2s * var(--mv-t)) var(--mv-spring); }
+
+/* ---------- Keyframes ---------- */
+@keyframes mv-start { from { opacity: 0; transform: translateY(14px) scale(.985); } }
+@keyframes mv-slide-in { from { opacity: 0; transform: translateX(-10px); } }
+@keyframes mv-unfold { from { opacity: 0; transform: scaleY(.9); } }
+@keyframes mv-hop { 0% { transform: none; } 35% { transform: translateY(-4px) scale(1.12); } 65% { transform: translateY(1px) scale(.96); } 100% { transform: none; } }
+@keyframes mv-choose { 0% { transform: scale(.86); } 55% { transform: scale(1.08); } 100% { transform: translateY(-1px); } }
+@keyframes mv-ring-out { from { opacity: .9; transform: none; } to { opacity: 0; transform: scale(1.35); } }
+@keyframes mv-beat { 0% { transform: scale(1); } 30% { transform: scale(1.35); } 55% { transform: scale(.9); } 80% { transform: scale(1.1); } 100% { transform: none; } }
+@keyframes mv-burst { from { opacity: 1; transform: scale(.3); } to { opacity: 0; transform: scale(1.6); } }
+@keyframes mv-drop { 0% { opacity: 0; transform: translate(0, 0) scale(.4); } 18%, 60% { opacity: 1; } 50% { transform: translate(calc(var(--dx) * .6), var(--dy)) scale(1.1); } 100% { opacity: 0; transform: translate(var(--dx), 1.6rem) scale(.6); } }
+@keyframes mv-pour { from { transform: translateY(101%); } }
+@keyframes mv-wave { 0% { transform: translateX(0) rotate(0); opacity: 1; } 100% { transform: translateX(-25%) rotate(-8deg); opacity: 0; } }
+@keyframes mv-float { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-5px) rotate(4deg); } }
+@keyframes mv-glow { 0%, 100% { box-shadow: 0 0 0 0 hsl(var(--primary) / .45); } 50% { box-shadow: 0 0 0 6px hsl(var(--primary) / 0); } }
+@keyframes mv-sheen { from { background-position: 130% 0; } to { background-position: -30% 0; } }
+@keyframes mv-twinkle { 0% { transform: none; } 30% { transform: rotate(-14deg) scale(1.2); } 60% { transform: rotate(10deg) scale(.95); } 100% { transform: none; } }
+@keyframes mv-grow-up { from { transform: scaleY(.05); } }
+@keyframes mv-nudge { 0%, 100% { transform: none; } 25% { transform: translateX(-4px); } 50% { transform: translateX(4px); } 75% { transform: translateX(-2px); } }
+
+/* ---------- Less motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .mv-page *, .mv-page *::before, .mv-page *::after { animation: none !important; transition: none !important; }
+}
+.reduce-motion .mv-page *, .reduce-motion .mv-page *::before, .reduce-motion .mv-page *::after,
+html[data-anim-speed="instant"] .mv-page *, html[data-anim-speed="instant"] .mv-page *::before, html[data-anim-speed="instant"] .mv-page *::after { animation: none !important; transition: none !important; }
+.mv-page[data-celebrations=false] .mv-burst, .mv-page[data-celebrations=false] .mv-splash { display: none; }
+
+/* A sentence with inline source chips reads as one line of text, not a row of flex items. */
+.mv-page p.mv-aiplan__cites { display: block; line-height: 2.1; color: hsl(var(--muted-foreground)); }
+.mv-page p.mv-aiplan__cites a { margin-inline: .1rem; }
+
+/* Plan week and saved workouts arrive in order */
+.mv-page .mv-plan-week li { animation: mv-start calc(.4s * var(--mv-t)) var(--mv-ease) backwards; transition: transform calc(.2s * var(--mv-t)) var(--mv-spring), border-color calc(.2s * var(--mv-t)); }
+.mv-page .mv-plan-week li:nth-child(2) { animation-delay: calc(40ms * var(--mv-t)); } .mv-page .mv-plan-week li:nth-child(3) { animation-delay: calc(80ms * var(--mv-t)); }
+.mv-page .mv-plan-week li:nth-child(4) { animation-delay: calc(120ms * var(--mv-t)); } .mv-page .mv-plan-week li:nth-child(5) { animation-delay: calc(160ms * var(--mv-t)); }
+.mv-page .mv-plan-week li:nth-child(6) { animation-delay: calc(200ms * var(--mv-t)); } .mv-page .mv-plan-week li:nth-child(7) { animation-delay: calc(240ms * var(--mv-t)); }
+.mv-page .mv-plan-week li:hover { transform: translateX(3px); }
+.mv-page .mv-plan-week li button svg { transition: transform calc(.25s * var(--mv-t)) var(--mv-spring); }
+.mv-page .mv-plan-week li button:hover svg { transform: scale(1.25); }
+
+/* Water: tumblers, not boxes */
+.mv-page .mv-water__glasses { justify-items: center; gap: .35rem; }
+.mv-page .mv-water__glasses i { width: min(100%, 2.4rem); height: 2.9rem; border-width: 2px; border-top-width: 0; border-radius: .15rem .15rem .75rem .75rem;
+  background: linear-gradient(180deg, transparent, hsl(var(--neon-cyan, var(--accent)) / .06)); box-shadow: inset 0 2px 0 hsl(var(--neon-cyan, var(--accent)) / .35); }
+.mv-page .mv-water[data-compact] .mv-water__glasses i { height: 2rem; }
+.mv-page .mv-water__glasses i[data-full] { box-shadow: 0 6px 14px -8px hsl(var(--neon-cyan, var(--accent))); }
+
+/* Section headings share one size on full-page tabs */
+.mv-scene[data-scene=Progress] .mv-history .mv-line h2 { font-size: 1.8rem; }
+.mv-scene .mv-line > svg:last-child { transition: transform calc(.4s * var(--mv-t)) var(--mv-spring); }
+.mv-scene .mv-panel:hover .mv-line > svg:last-child { transform: rotate(-12deg) scale(1.1); }
+
+/* Counters sit inside labelled blocks: keep the number's own type, not the label's */
+.mv-page .mv-count, .mv-page .mv-count > span, .mv-score-chip .mv-count, .mv-score-chip .mv-count > span { font: inherit; color: inherit; opacity: 1; letter-spacing: inherit; }
+
+/* Session and setup: header, back link and workout share one centered column */
+.mv-wrap[data-view=session] { max-width: 44rem; }
+.mv-wrap[data-view=session] .mv-back svg { transition: transform calc(.25s * var(--mv-t)) var(--mv-spring); }
+.mv-wrap[data-view=session] .mv-back:hover svg { transform: translateX(-4px); }
+
+/* Phone: the score chip never wraps or squashes its medal */
+.mv-score-chip { white-space: nowrap; flex: none; }
+.mv-score-chip svg { flex: none; }
+@media (max-width: 26rem) {
+  .mv-score-chip svg { width: 1.6rem; height: 1.6rem; padding: .3rem; }
+  .mv-page .mv-headbtn { padding: 0 .65rem; }
+  /* Icon-only Coach on phones; the label stays for screen readers. */
+  .mv-page .mv-headbtn > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+@media (max-width: 26rem) {
+  .mv-page .mv-filters select { font-size: .84rem; padding-inline: .6rem 1.4rem; text-overflow: ellipsis; }
+  .mv-page .mv-filters .mv-chip { justify-content: center; }
+}

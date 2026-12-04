@@ -7,6 +7,7 @@ import { equipmentLabel, exerciseGuide, movementLabels, searchExercises, type Mu
 import { personalRecords } from './moveHistory';
 import { useFavorites } from './fitnessDay';
 import type { MoveOwner } from './moveService';
+import { usePulse } from './moveMotion';
 
 const muscles: Muscle[] = ['quads', 'glutes', 'hamstrings', 'chest', 'shoulders', 'triceps', 'upper back', 'lats', 'biceps', 'core', 'obliques', 'lower back'];
 const patterns = [...new Set(Object.values(movementLabels))];
@@ -18,6 +19,7 @@ export function ExerciseLibrary({ owner, entries, ownedGear }: { owner: MoveOwne
   const [gear, setGear] = useState<'all' | 'none' | 'mine'>('all');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
+  const [pulse, bump] = usePulse();
   const { favorites, toggle } = useFavorites(owner);
   const records = useMemo(() => new Map(personalRecords(entries).map(r => [r.exerciseId, r])), [entries]);
   const results = searchExercises({ text, muscle, pattern, gear, owned: ownedGear, favorites, onlyFavorites });
@@ -28,7 +30,7 @@ export function ExerciseLibrary({ owner, entries, ownedGear }: { owner: MoveOwne
     return <article className="mv-panel mv-flow mv-library-detail" aria-labelledby="mv-ex-title">
       <button type="button" className="mv-back" onClick={() => setOpen(null)}><ArrowLeft aria-hidden/>All exercises</button>
       <div className="mv-line"><h2 id="mv-ex-title">{ex.name}</h2>
-        <Button variant="ghost" size="icon" aria-pressed={fav} aria-label={fav ? 'Remove from favorites' : 'Add to favorites'} onClick={() => toggle(open)}><Heart aria-hidden fill={fav ? 'currentColor' : 'none'}/></Button></div>
+        <Button variant="ghost" size="icon" aria-pressed={fav} aria-label={fav ? 'Remove from favorites' : 'Add to favorites'} className="mv-favbtn" onClick={() => { bump(); toggle(open); }}><Heart aria-hidden fill={fav ? 'currentColor' : 'none'}/>{pulse > 0 && fav && <span key={pulse} className="mv-burst" aria-hidden="true"/>}</Button></div>
       <ul className="mv-tags" aria-label="Exercise details"><li>{movementLabels[ex.movement]}</li><li>{guide.level === 'starter' ? 'Beginner friendly' : 'Building strength'}</li>
         <li>{ex.equipment.length ? ex.equipment.map(equipmentLabel).join(' + ') : 'No equipment'}</li><li>{ex.target} {ex.measure}{ex.perSide ? ' per side' : ''}</li></ul>
       <ExerciseMotion id={open}/>

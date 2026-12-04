@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, BatteryLow, BookOpen, Droplets, Eye, EyeOff, Moon, Pencil, Sparkles, Utensils, Watch } from 'lucide-react';
+import { CountUp, usePulse } from './moveMotion';
 import { Button } from '@/components/ui/button';
 import { MoveWeek } from './MoveWeek';
 import { WaterCard, type FitnessDayState } from './FitnessFuel';
@@ -37,6 +38,7 @@ export function FitnessToday({ uid, fitness, entries, plan, hasActive, hero, hig
 }) {
   const [layout, setLayout] = useState<TodayLayout>(() => readTodayLayout(uid));
   const [editing, setEditing] = useState(false);
+  const [splash, bump] = usePulse();
   const { day, update } = fitness;
   const today = todaysPlan(plan);
   const restDay = !hasActive && today && (today.kind === 'rest' || today.kind === 'mobility');
@@ -57,7 +59,8 @@ export function FitnessToday({ uid, fitness, entries, plan, hasActive, hero, hig
     </section>,
     quick: <section className="mv-quick" aria-label="Quick actions">
       <button type="button" onClick={() => onTab('Fuel')}><Utensils aria-hidden/><span>Log food</span></button>
-      <button type="button" onClick={() => update(d => ({ ...d, waterMl: Math.min(10000, d.waterMl + 250) }))}><Droplets aria-hidden/><span>+1 water</span><small>{day.waterMl} ml</small></button>
+      <button type="button" onClick={() => { bump(); update(d => ({ ...d, waterMl: Math.min(10000, d.waterMl + 250) })); }}><Droplets aria-hidden/><span>+1 water</span><small><CountUp value={day.waterMl}/> ml</small>
+        {splash > 0 && <span key={splash} className="mv-splash" aria-hidden="true"><i/><i/><i/><i/><i/></span>}</button>
       <button type="button" onClick={() => onTab('Train')}><Watch aria-hidden/><span>Log activity</span></button>
       <button type="button" onClick={() => onTab('Train')}><BookOpen aria-hidden/><span>Exercises</span></button>
       <button type="button" onClick={onCoach}><Sparkles aria-hidden/><span>Ask coach</span></button>

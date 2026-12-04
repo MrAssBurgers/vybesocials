@@ -1,9 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { Copy, Droplets, Minus, Plus, Trash2, Utensils } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { dayTotals, loadRecentDays, recentFoods, useFitnessDay, type FoodEntry, type MealSlot } from './fitnessDay';
 import { meals } from './moveMeals';
 import type { MoveOwner } from './moveService';
+import { CountUp, usePulse } from './moveMotion';
 
 const GLASS_ML = 250;
 const slots: [MealSlot, string][] = [['breakfast', 'Breakfast'], ['lunch', 'Lunch'], ['dinner', 'Dinner'], ['snack', 'Snacks']];
@@ -15,13 +16,15 @@ export type FitnessDayState = ReturnType<typeof useFitnessDay>;
 /** Takes the screen's single day state, so water and food never overwrite each other. */
 export function WaterCard({ fitness, compact = false }: { fitness: FitnessDayState; compact?: boolean }) {
   const { day, update, status } = fitness;
+  const [pulse, bump] = usePulse();
   const glasses = Math.round(day.waterMl / GLASS_ML);
   return <section className="mv-panel mv-water" aria-labelledby="mv-water-title" data-compact={compact || undefined}>
-    <div className="mv-line"><h2 id="mv-water-title"><Droplets aria-hidden className="mv-inline-icon"/>Water</h2><span className="mv-soft">{day.waterMl} ml{status === 'error' ? ' · not saved' : ''}</span></div>
-    <div className="mv-water__glasses" aria-hidden="true">{Array.from({ length: 8 }, (_, i) => <i key={i} data-full={i < glasses || undefined}/>)}</div>
+    <div className="mv-line"><h2 id="mv-water-title"><Droplets aria-hidden className="mv-inline-icon"/>Water</h2><span className="mv-soft"><CountUp value={day.waterMl}/> ml{status === 'error' ? ' · not saved' : ''}</span></div>
+    <div className="mv-water__glasses" aria-hidden="true">{Array.from({ length: 8 }, (_, i) => { const fresh = pulse > 0 && i === glasses - 1;
+      return <i key={fresh ? i + '-' + pulse : i} data-full={i < glasses || undefined} data-fresh={fresh || undefined} style={{ '--i': i } as CSSProperties}/>; })}</div>
     <div className="mv-actions">
       <Button variant="outline" size="icon" aria-label="Remove a glass" disabled={day.waterMl === 0} onClick={() => update(d => ({ ...d, waterMl: Math.max(0, d.waterMl - GLASS_ML) }))}><Minus aria-hidden/></Button>
-      <Button onClick={() => update(d => ({ ...d, waterMl: Math.min(10000, d.waterMl + GLASS_ML) }))}><Plus aria-hidden/>Add a glass ({GLASS_ML} ml)</Button>
+      <Button onClick={() => { bump(); update(d => ({ ...d, waterMl: Math.min(10000, d.waterMl + GLASS_ML) })); }}><Plus aria-hidden/>Add a glass ({GLASS_ML} ml)</Button>
     </div>
     <p role="status" className="sr-only">{glasses} {glasses === 1 ? 'glass' : 'glasses'} today</p>
   </section>;
@@ -51,7 +54,7 @@ export function FitnessFuel({ owner, youth }: { owner: MoveOwner; youth: boolean
     add({ name: name.slice(0, 80), meal, servings, ...values });
     setForm({ name: '', servings: '1', calories: '', protein: '', carbs: '', fat: '' }); setError('');
   }
-  const shown = (t: { value: number; unknown: number }, unit: string) => t.unknown && t.value === 0 ? 'Unknown' : t.value + unit + (t.unknown ? ' + ' + t.unknown + ' unknown' : '');
+  const shown = (t: { value: number; unknown: number }, unit: string): ReactNode => t.unknown && t.value === 0 ? 'Unknown' : <><CountUp value={t.value} fromZero/>{unit}{t.unknown ? ' + ' + t.unknown + ' unknown' : ''}</>;
 
   return <div className="mv-flow mv-tab-pane mv-fuel">
     <WaterCard fitness={fitness}/>

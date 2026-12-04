@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { canUseMove } from '@/features/move/movePreview';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { GymBro,shareProgress,type BuddyPlan } from '@/features/move/GymBro';
@@ -35,6 +35,8 @@ import '@/features/move/move-workout.css';
 import '@/features/move/move-motion.css';
 import '@/features/move/move-redesign.css';
 import '@/features/move/move-fitness.css';
+import '@/features/move/move-fitness-motion.css';
+import { CountUp } from '@/features/move/moveMotion';
 import { calculateAgeFromDateOfBirth } from '@/lib/adPrivacy';
 import { getDocument } from '@/lib/firebase/firestoreDb';
 import { BetaBadge } from '@/components/ui/beta-badge';
@@ -59,6 +61,7 @@ export default function WorkoutPage() {
 export function MoveWorkspace({uid, profileId}: {uid: string; profileId: string}) {
   const [params]=useSearchParams();
   const owner={uid,profileId};
+  const lastLane=useRef(0);
   const [tab,setTab]=useState(params.has('buddy')||params.has('lobby')?'Community':params.has('score')?'Progress':readSharedPlan(params)?'Train':'Today');
   const fitnessDay=useFitnessDay(owner);
   const [areaPreference,setAreaPreference]=useState<AreaPreference>(()=>readAreaPreference(uid));
@@ -173,20 +176,26 @@ export function MoveWorkspace({uid, profileId}: {uid: string; profileId: string}
     {history.length > HISTORY_PREVIEW && <button type="button" className="mv-more" aria-expanded={allHistory} onClick={() => setAllHistory(v => !v)}>{allHistory ? 'Show fewer' : 'Show all ' + history.length + ' workouts'}</button>}
     {journal.entries.filter(item => item.status === 'active' && item.id !== active?.id).map(item => <Button variant="outline" key={item.id} onClick={() => openEntry(item.id)}>Resume workout {item.routine} · {new Date(item.startedAt).toLocaleDateString()}</Button>)}
   </section>;
+  // Coach and Settings live in the header, so the tab marker fades out where it was instead of sliding away.
+  const tabIndex = dashboardTabs.findIndex(([name]) => name === tab);
+  if (tabIndex >= 0) lastLane.current = tabIndex;
+  const laneIndex = lastLane.current;
   const heading = setup ? 'Get ready' : selected ? (selected.status === 'active' ? 'Your session' : 'Session recap') : 'VYBE MOVE';
   return <MoveAudioProvider enabled={settings.sounds}><main className="mv-page page-scroll-fix" data-celebrations={settings.celebrations}>
-    <div className="mv-wrap">
+    <div className="mv-wrap" data-view={setup || selected ? 'session' : 'dashboard'}>
       {setup || selected ? <button type="button" className="mv-back" onClick={dashboard}><ArrowLeft aria-hidden/>Workout dashboard</button> :
         <AreaSwitch />}
       <header className="mv-title"><div className="mv-title__row"><div className="mv-brand"><Activity aria-hidden/><span>{setup || selected ? 'VYBE MOVE' : 'Training'}</span><BetaBadge /></div>
         {summary?.visible && summary.points != null && !setup && !selected && <button type="button" className="mv-score-chip" onClick={()=>setTab('Progress')} aria-label={'Move Score ' + summary.points + ', fitness level ' + (summary.level ?? 1) + '. Open progress'}>
-          <Medal aria-hidden/><b>{summary.points}</b><span>Lv {summary.level ?? 1}</span></button>}
+          <Medal aria-hidden/><b><CountUp value={summary.points}/></b><span>Lv {summary.level ?? 1}</span></button>}
         {!setup && !selected && <div className="mv-headtools">
           <button type="button" className="mv-headbtn" aria-pressed={tab==='Coach'} onClick={()=>setTab(tab==='Coach'?'Today':'Coach')}><Sparkles aria-hidden/><span>Coach</span></button>
           <button type="button" className="mv-headbtn" aria-pressed={tab==='You'} aria-label="Fitness settings" onClick={()=>setTab(tab==='You'?'Today':'You')}><Settings2 aria-hidden/></button></div>}</div>
         <h1 ref={title} tabIndex={-1}>{heading}</h1></header>
       {(!journal.ready && !journal.entries.length) ? <p role="status">Loading workouts…</p> : <>
-        {!setup&&!selected&&<nav className="mv-tabs mv-tabs--five" aria-label="Fitness sections">{dashboardTabs.map(([name,Icon])=><button key={name} aria-pressed={name===tab} aria-current={name===tab?'page':undefined} onClick={()=>setTab(name)}><Icon aria-hidden/>{name}</button>)}</nav>}
+        {!setup&&!selected&&<nav className="mv-tabs mv-tabs--five" aria-label="Fitness sections" data-no-auto-contrast style={{'--tab-i': laneIndex} as CSSProperties} data-lane={dashboardTabs.some(([name]) => name === tab) || undefined}>
+          <span className="mv-tabs__lane" aria-hidden="true"/>{dashboardTabs.map(([name,Icon])=><button key={name} aria-pressed={name===tab} aria-current={name===tab?'page':undefined} onClick={()=>setTab(name)}><Icon aria-hidden/>{name}</button>)}</nav>}
+        <div className="mv-scene" key={setup ? 'setup' : selected ? 'session-' + selected.id : tab} data-scene={setup ? 'setup' : selected ? 'session' : tab}>
         {setup ? <MoveSetup entries={journal.entries} preset={preset} gym={gym} onStart={save} onCancel={dashboard} busy={busy} youth={youth}/> :
           selected ? (selected.status === 'active' ? <MoveSessionView session={selected} history={journal.entries} busy={busy || journal.conflicts.some(item => item.id === selected.id)} change={save}/> : <MoveSummary session={selected} busy={busy} change={save}/>) :
           tab==='Community'?<div className="mv-flow mv-tab-pane"><GymBro owner={owner} initialFriend={params.get('buddy')??undefined} plan={plan} onTrain={openPlan} activeRoom={room} onBind={setRoom} onLeave={()=>setRoom(null)}/><MoveRankings owner={owner}/></div>:
@@ -199,9 +208,9 @@ export function MoveWorkspace({uid, profileId}: {uid: string; profileId: string}
             <FitnessRecords entries={journal.entries}/><MoveMilestones entries={journal.entries}/>{historyCard}</div>:
             <FitnessToday uid={uid} fitness={fitnessDay} entries={journal.entries} plan={aiPlan} hasActive={!!active} onTab={setTab} onCoach={()=>setTab('Coach')}
               history={historyCard} highlights={<>{(() => { const r = weeklyRhythm(journal.entries); return <ul className="mv-stats" aria-label="Your training stats">
-                <li><Flame aria-hidden/><b>{r.finished}</b><span>Workouts done</span></li>
-                <li><Layers aria-hidden/><b>{weekSets(journal.entries)}</b><span>Sets this week</span></li>
-                <li><Timer aria-hidden/><b>{r.cardioMinutes}</b><span>Cardio min</span></li></ul>; })()}<RhythmRing entries={journal.entries}/></>}
+                <li><Flame aria-hidden/><b><CountUp value={r.finished} fromZero/></b><span>Workouts done</span></li>
+                <li><Layers aria-hidden/><b><CountUp value={weekSets(journal.entries)} fromZero/></b><span>Sets this week</span></li>
+                <li><Timer aria-hidden/><b><CountUp value={r.cardioMinutes} fromZero/></b><span>Cardio min</span></li></ul>; })()}<RhythmRing entries={journal.entries}/></>}
               hero={<section className="mv-hero" data-active={!!active || undefined}>
                 <div className="mv-lanes" aria-hidden="true"><i/><i/><i/><i/></div>
                 <div className="mv-kicker"><Dumbbell aria-hidden/>{active ? 'In progress' : 'Guided strength'}</div>
@@ -216,6 +225,7 @@ export function MoveWorkspace({uid, profileId}: {uid: string; profileId: string}
                   if (planned) openPlan({ routine: r, minutes: aiPlan!.minutes, custom: planned.custom, title: planned.title }, aiPlan!.equipment.length ? aiPlan!.equipment : undefined);
                   else {setRoom(null);setPreset(undefined);setSetup(true);} }}>{active ? 'Resume workout' : 'Start a workout'}<ArrowRight aria-hidden/></Button>
               </section>}/>}
+        </div>
       </>}
       {selected&&selected.status!=='active'&&<MovePlanShare owner={owner} plan={{routine:selected.routine,minutes:selected.availableMinutes??30}} session={selected} onStart={openPlan} onBuddy={openBuddy}/>}
       {selected&&selected.status!=='active'&&<MoveReceipt key={selected.id} owner={owner} session={selected} revision={scoreRevision}/>}

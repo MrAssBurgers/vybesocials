@@ -1,3 +1,19 @@
+## December 4, 2026 - Fitness UI polish and motion layer (local, not published)
+
+- Idea: a running track. The five sections are lanes: a gradient marker slides between tabs with a slight spring, and each screen opens with a short staggered "starting gun" entrance. Most other motion answers a tap.
+- New `move-fitness-motion.css` (loaded after `move-fitness.css`) and `moveMotion.tsx` (`CountUp`, `usePulse`, `motionOff`, `motionScale`). Every duration is multiplied by the Design Your Vybe speed (`--anim-speed`); everything turns off for system reduced motion, Vybe "Reduce motion" and speed "None". Verified: Slow makes the lane 0.72s; all three off-switches remove animations and transitions.
+- Interactions: check-in choice pops with a ring; coach advice slides in; quick actions lift and their icons hop; "+1 water" throws a droplet fountain and the number counts up; water glasses are now tumblers that fill with a pour and wave; macro totals and Today stats count up; favorite heart beats with a burst; library rows, plan week, schedule, records, awards and history arrive in order; rest-day moon floats; today's schedule day glows; settings gear turns; Coach sparkle twinkles; score chip and Start/Resume CTA get one sheen pass; set log button sheen; errors nudge.
+- Layout fixes: dashboard is one centered 50rem column (header, tabs and panels align; panels were capped at 48rem); session/setup header now aligns with the 44rem workout column; active tab icon was invisible on the gradient; "Sets and reps from" sources sentence no longer breaks into flex fragments; Progress "Workout history" heading matches the other headings; meal group labels are sentence case; phone header no longer clips Settings (Coach is icon-only under 26rem with a screen-reader label); score chip no longer wraps; phone filter selects fit.
+- Bug found while testing: the app-wide contrast auto-guard sampled the sliding tab marker and pinned stale colors on tabs you had left, so their labels vanished after real clicks. The Fitness tab bar now opts out with its documented `data-no-auto-contrast` attribute. Verified with real mouse clicks.
+- Checked in Chrome on the local server: desktop, 390px phone frame, light theme. No production writes during review (water/check-in/favorite animations were triggered on the page only).
+- Checks: lint, build, full tests (5689 passed), new `moveMotion.test.tsx`.
+- Not checked live: the workout setup screen (opening it with a workout in progress can rebind that session, a production write).
+
+Next three tasks
+1. Owner tries Redeem on a pending challenge; if it fails, read the `consumeChallengeReward` logs.
+2. Publish the Fitness work, fixes and polish when the owner asks (diff `firestore.rules` against live first).
+3. Fitness phase 3: guidance and progression (deload/progression suggestions from logged history).
+
 ## December 4, 2026 - Removed the duplicate XP level row (owner approved "Yes")
 
 - Backed up `user_levels/7a3c3bd3-2eae-4565-9ea0-ef5637e1074f` (15 XP, level 1, no profile_id, last changed June 18, 2026) to `C:/Users/barro/Documents/vybe-backups/user_levels-7a3c3bd3-2eae-4565-9ea0-ef5637e1074f-2026-12-04.json` (raw Firestore REST document, restorable), then deleted it with an updateTime precondition.
