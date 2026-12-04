@@ -1,3 +1,19 @@
+## December 4, 2026 - Published ae3dd0ab: owner-only Fitness platform, design/avatar/score fixes, Fitness polish
+
+- Owner said publish ("Yes"). Fast-forwarded `main` bdb80c06..ae3dd0ab (commits 1047950c, 3adaf92f, 4de3129e, ae3dd0ab). Hosting goes out through "Deploy to Firebase Hosting on merge".
+- Functions: deployed `gymBroSession`, `gymBroCoach`, `moveWorkoutReward`, `moveFitness` (updates, Node 22). Each one's import graph was compared with its last deployed revision: the only behavior change is `MOVE_OWNER_PREVIEW = true` (`moveRewardPlan.ts` differs only by a rename and exports, already published in 10870c68; `challengeProgress.ts` is not in any of their graphs). Signed-out probes get "Sign in required" from all four.
+- Firestore rules: the repo `firestore.rules` is about 877 lines ahead of live (other unreleased rule work), so it was NOT deployed. Instead the live ruleset (`0fc88137`, backed up to `C:/Users/barro/Documents/vybe-backups/firestore-rules-live-0fc88137-2026-12-04.rules`) got only the two Fitness edits (`fitnessPreview()` and its use on `move_sessions`/`move_preferences`). New live ruleset `375c2516` equals that patch exactly. Two 503s from the rules API before it went through.
+- Effect: Fitness is owner-only again for everyone else (routes, functions and rules), per the December 4 owner decision. Public availability needs the owner's go-ahead.
+- Design Critic: no Design Critic session exists, so nothing was sent there.
+- Hosting: live `version.json` reported `ae3dd0ab` about 3 minutes after the push (`gh` is not signed in on this machine, so the run was tracked through `version.json`).
+- Live checks on vybehub.app (owner signed in): Fitness Today loads the journal under the new rules ("Saved to your account"), Fuel reads the day log, Coach opens, the tab lane works and labels stay visible, no permission errors; profile shows the photo in header and sidebar, no broken or Supabase images, compact Move chip present. Signed-out `/workout` redirects to sign-in. Only console error is the existing RetroactiveSync owner badge one.
+- Not verified: a non-owner account being refused in the app (no second account signed in; enforced by the rules and `canUseMove`), a real challenge Redeem, and the workout setup screen live.
+
+Next three tasks
+1. Owner presses Redeem on a pending challenge; if it fails, read `consumeChallengeReward` logs.
+2. Reconcile repo `firestore.rules` with live (repo is about 877 lines ahead with unreleased rule work); release it deliberately with its own review.
+3. Fitness phase 3: progression and deload suggestions from logged history.
+
 ## December 4, 2026 - Fitness UI polish and motion layer (local, not published)
 
 - Idea: a running track. The five sections are lanes: a gradient marker slides between tabs with a slight spring, and each screen opens with a short staggered "starting gun" entrance. Most other motion answers a tap.
