@@ -1,3 +1,37 @@
+## December 3, 2026 - Challenges claimable again, gym lookup finds equipment, plan generator writes your workouts (local, not published)
+
+Live diagnosis (owner's account in Chrome)
+- Claim sent `claimChallengeReward` and got 400 "This reward needs reconciliation." The 11 pending rewards point at daily/weekly challenges that rotation had deleted (cards show the fallback title "Challenge Completed"). Without the challenge row and with no proof row, the server refused.
+- Daily challenges rotate at 00:00 UTC (6 PM in Texas), but the countdown counted to local midnight, so challenges vanished hours before the timer said.
+- Video snaps (`message_type: 'video'`) never counted for snap challenges; only `vybe` did.
+- Gym lookup: the JSON-only answer has no inline citations, so `sources` was always empty and the server dropped all equipment. Planet Fitness Frisco listed power racks and deadlift platforms but came back with 0 equipment.
+- The plan generator built a week and research notes but never changed the workouts: Start ran the stock routine and nothing was saved to My plan.
+
+Changes
+- `functions/src/challenges.ts`: rotation keeps ended challenges inactive for 35 days (`ENDED_KEEP_DAYS`) instead of deleting them.
+- `functions/src/_shared/challengeRewardAuthority.ts`: a missing `daily_<date>_<template>` / `weekly_<date>_<template>` challenge is rebuilt from its template and checked against that period's real activity. A reward whose challenge ended unfinished (or cannot be rebuilt) gets `expired_at` on its UI row and a clear "ended" error (`reason: challenge_ended`); a running one says "Finish this challenge first". Snaps use the DM engine's rule (vybe/snap, or image/video/media with a media URL).
+- App: retired rewards are hidden, the claim toast explains an ended challenge, and the reset countdown uses UTC day and UTC Monday.
+- `gymBroCoach` (gym action): the model lists its source pages in JSON and they merge with citations; named machines map to equipment (power racks -> squat rack + barbell, step mills -> stair climber, spin bikes -> bike...). New "Use my location" finds the nearest gym from a position rounded to ~1 km on the device.
+- Plan generator: `planWorkouts` turns goals and experience into sets/reps (new or teen 2 x 10-12, muscle 3 x 10, strength 3 x 6, stamina 2 x 15; holds 20-45 s), with only owned equipment, in routine slot order so rewards validate. Generating saves both workouts to `move_preferences/saved-plan` (`source: 'ai-plan'`, version 3); each day's Start and the Today card's "Start a workout" use them.
+- Tests: `movePlanWorkouts.test.ts`, `useChallengeCountdown.test.ts`, gym tests in `coachAgent.test.ts`, and challenge backend tests (rebuilt challenge pays, ended challenge retired, video snaps count).
+
+Side effect during testing
+- A test gym search replaced the owner's saved gym with Planet Fitness Frisco; it was searched again and saved back as The Rec at The Lakefront (303 Main St, Little Elm).
+
+Not fixed / triage of the pasted errors
+- `insertBefore` crash on /upload (camera surface): usually a browser translate extension rewriting the DOM; not reproduced.
+- `[DM] membership query denied` warnings and `SetAlias failed` (OneSignal) are existing, non-blocking warnings.
+- `gymBroSession` 500 "Invalid request" (19:27 UTC) and `caption is not defined` came from the local dev server during editing; not seen in production now.
+- Duplicate achievements ("Share the Love", "First Steps" listed twice) are duplicate challenge documents; not changed.
+
+On publish
+- Deploy `functions:claimChallengeReward,functions:syncMyChallengeProgress,functions:incrementChallengeProgress,functions:rotateChallenges,functions:scheduledRotateChallenges,functions:gymBroCoach` (plus any other function importing `challengeRewardAuthority`).
+
+Next three tasks
+1. Publish when the owner asks, then claim one of the 11 pending rewards live (rebuilt ones pay; unverifiable ones disappear).
+2. Re-run "Find" for The Rec at The Lakefront after deploy so its equipment fills in.
+3. Look into the "Creator Platform Rules QA" workflow, which fails on every push.
+
 ## December 3, 2026 - Published d0545d6a: GymBro coach kept warm
 
 - Checks: lint, full tests (590 files passed). Deployed `warmSocialReaders` (update: now also pings `gymBroCoach`). Fast-forwarded main afeedfea..d0545d6a (includes 4b33a020). Hosting succeeded and `version.json` reports `d0545d6`.

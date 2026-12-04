@@ -14,7 +14,8 @@ const created = new Map<string, number>();
 let beforeCommit: (() => void) | null = null;
 let failCommit = false;
 let attempts = 0;
-const ref = (path: string) => ({ path, id: path.split('/').at(-1)!, get: async () => snap(path) });
+const ref = (path: string) => ({ path, id: path.split('/').at(-1)!, get: async () => snap(path),
+  update: async (data: Row) => { if (!rows.has(path)) throw new Error('Missing update target'); rows.set(path, { ...rows.get(path), ...data }); } });
 const snap = (path: string) => {
   const data = structuredClone(rows.get(path));
   const createdAt = created.get(path) ?? now;
@@ -342,6 +343,13 @@ describe('trusted challenge issuance', () => {
     activity('messages/snap', { sender_id: actor.authUid, message_type: 'vybe' });
     expect((await sync()).is_completed).toBe(true);
   });
+  it('counts video snaps like photo snaps, but not text with a media type', async () => {
+    rows.set('challenges/daily-post', challenge({ requirement_type: 'snap_sent' }));
+    activity('messages/text-media', { sender_id: actor.profileId, message_type: 'media', media_type: 'text', media_url: 'https://x.test/a' });
+    expect((await sync()).is_completed).toBe(false);
+    activity('messages/video', { sender_id: actor.profileId, message_type: 'video', media_type: 'video', media_url: 'https://x.test/v.mp4' });
+    expect((await sync()).is_completed).toBe(true);
+  });
   it('deduplicates reaction and follow targets rather than counting duplicate rows', async () => {
     rows.set('challenges/daily-post', challenge({ requirement_type: 'like', requirement_count: 2 }));
     activity('post_reactions/one', { user_id: actor.profileId, post_id: 'same-target' });
@@ -505,8 +513,29 @@ describe('atomic reward consumption and legacy preservation', () => {
   });
   it('does not guess eligibility for old unclaimed receipts without retained challenge evidence', async () => {
     rows.set(publicPath, reward()); rows.delete('challenges/daily-post');
-    await expect(claim()).rejects.toMatchObject({ code: 'failed-precondition' });
+    await expect(claim()).rejects.toMatchObject({ code: 'failed-precondition', details: { reason: 'challenge_ended' } });
     expect(rows.has(levelPath)).toBe(false);
+    // The app stops offering a reward that can never be claimed.
+    expect(rows.get(publicPath)).toMatchObject({ is_claimed: false, expired_at: new Date(now).toISOString() });
+  });
+  it('rebuilds a rotated-away daily challenge from its template and pays a verified reward', async () => {
+    const id = 'daily_2026-10-02_tpl-post', path = `challenge_rewards/auth-player_${id}`;
+    rows.set('challenge_templates/tpl-post', { type: 'daily', requirement_type: 'post', requirement_count: 1, reward_xp: 30, reward_badge_id: null });
+    rows.set(path, reward({ challenge_id: id }));
+    activity('posts/yesterday', { created_at: '2026-10-02T15:00:00.000Z' }, Date.parse('2026-10-02T15:00:00Z'));
+    const result = await claim(`auth-player_${id}`);
+    expect(result).toMatchObject({ success: true, xp_gained: 30 });
+    expect(rows.get(levelPath)?.total_xp).toBe(30);
+  });
+  it('retires an ended challenge the activity never finished, and asks to finish a running one first', async () => {
+    const id = 'daily_2026-10-02_tpl-post', path = `challenge_rewards/auth-player_${id}`;
+    rows.set('challenge_templates/tpl-post', { type: 'daily', requirement_type: 'post', requirement_count: 1, reward_xp: 30 });
+    rows.set(path, reward({ challenge_id: id }));
+    await expect(claim(`auth-player_${id}`)).rejects.toMatchObject({ details: { reason: 'challenge_ended' } });
+    expect(rows.get(path)?.expired_at).toBeTruthy();
+    rows.set(publicPath, reward());
+    await expect(claim()).rejects.toMatchObject({ details: { reason: 'not_finished' } });
+    expect(rows.get(publicPath)?.expired_at).toBeUndefined();
   });
   it('never overwrites a squatted canonical level belonging to another account', async () => {
     activity(); await sync(); rows.set(levelPath, { user_id: 'someone-else', current_level: 1, total_xp: 5_000 });

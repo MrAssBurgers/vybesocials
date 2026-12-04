@@ -9,6 +9,8 @@ let resetTimer: ReturnType<typeof setTimeout> | null = null;
 
 export interface ClaimedChallengeReward {
   success?: boolean;
+  /** The challenge ended unfinished; the server retired this reward row. */
+  ended?: boolean;
   already_claimed?: boolean;
   xp_gained?: number;
   challenge_id?: string;
@@ -49,6 +51,16 @@ export function claimChallengeRewardOnce(
     const { data, error } = await db.rpc('claim_challenge_reward', { p_reward_id: rewardId });
     if (error || (!data?.success && !data?.already_claimed)) {
       const message = String(error?.message || '');
+      if (/challenge ended before it was finished/i.test(message)) {
+        toast.message('That challenge ended before it was finished, so it was removed.', { id: `vybe-challenge-claim-error-${rewardId}` });
+        return { success: false, ended: true, challenge_id: challengeId };
+      }
+      if (/finish this challenge first/i.test(message)) {
+        jobs.delete(rewardId);
+        if (challengeId) byChallenge.delete(challengeId);
+        toast.message('Finish this challenge first, then claim it.', { id: `vybe-challenge-claim-error-${rewardId}` });
+        return null;
+      }
       const needsReview = /reconciliation|could not be verified/i.test(message);
       // A reward the server sent to review will fail the same way until support
       // fixes it, so keep the failed result for this session instead of

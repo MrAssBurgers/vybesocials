@@ -60,3 +60,19 @@ describe('GymBro coach recipes', () => {
       .toBe('Aim for 10–20 hard sets per week.\n\nSee this review.');
   });
 });
+
+describe('gym lookup', () => {
+  it('keeps the listed source pages when the answer has no inline citations', async () => {
+    const { mergeGymSources } = await import('../../../functions/src/_shared/coachAgent');
+    expect(mergeGymSources([], [{ url: 'https://www.planetfitness.com/gyms/frisco?utm_source=openai', title: 'PF Frisco' }, { url: 'http://insecure.example' }, 'junk']))
+      .toEqual([{ uri: 'https://www.planetfitness.com/gyms/frisco', title: 'PF Frisco' }]);
+  });
+  it('maps named machines to equipment and rounds coordinates', async () => {
+    const { gymEquipmentFrom, nearPoint } = await import('../../../functions/src/_shared/coachAgent');
+    const vocab = ['dumbbells', 'barbell', 'bench', 'squat-rack', 'turf', 'bike', 'stair-climber'];
+    expect(gymEquipmentFrom(['bench', 'laser'], ['power racks', 'deadlift platforms', 'turf', 'step mills', 'spin bikes'], vocab).sort())
+      .toEqual(['barbell', 'bench', 'bike', 'dumbbells', 'squat-rack', 'stair-climber', 'turf']);
+    expect(nearPoint({ lat: 33.16789, lng: -96.93421 })).toEqual({ lat: 33.17, lng: -96.93 });
+    expect(nearPoint({ lat: 120, lng: 0 })).toBeNull();
+  });
+});

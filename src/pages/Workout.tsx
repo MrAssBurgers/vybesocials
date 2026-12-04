@@ -24,7 +24,8 @@ import { MoveSessionView, MoveSummary } from '@/features/move/MoveSessionView';
 import { MoveSetup } from '@/features/move/MoveSetup';
 import { MoveWeek } from '@/features/move/MoveWeek';
 import { MoveImport } from '@/features/move/MoveImport';
-import { MoveAIPlan } from '@/features/move/MoveAIPlan';
+import { MoveAIPlan, PLAN_SAVED_EVENT } from '@/features/move/MoveAIPlan';
+import { cleanSavedWorkouts, type SavedPlanWorkouts } from '@/features/move/movePlanEngine';
 import '@/features/move/move-workout.css';
 import '@/features/move/move-motion.css';
 import '@/features/move/move-redesign.css';
@@ -52,10 +53,14 @@ export function MoveWorkspace({uid, profileId}: {uid: string; profileId: string}
   const [params]=useSearchParams();
   const owner={uid,profileId};
   const [tab,setTab]=useState(params.has('buddy')||params.has('lobby')?'GymBro':params.has('score')?'Progress':readSharedPlan(params)?'My plan':'Today');
+  const [aiPlan,setAiPlan]=useState<SavedPlanWorkouts|null>(null);
   const [preset,setPreset]=useState<(BuddyPlan & {equipment?:string[];custom?:MoveCustomExercise[];title?:string})|undefined>();
   const [gym,setGym]=useState<GymProfile|null>(null);
   // Workouts default to the equipment saved for your gym.
   useEffect(()=>{let live=true;void loadGymProfile(owner).then(g=>{if(live)setGym(g);});return()=>{live=false;};},[uid,profileId]);
+  // The plan generator's workouts become the next workout on Today.
+  useEffect(()=>{let live=true;const load=()=>{void getDocument('profiles/'+profileId+'/move_preferences','saved-plan').then(p=>{if(live)setAiPlan(cleanSavedWorkouts(p));}).catch(()=>{});};
+    load();window.addEventListener(PLAN_SAVED_EVENT,load);return()=>{live=false;window.removeEventListener(PLAN_SAVED_EVENT,load);};},[profileId]);
   const [room,setRoom]=useState<string|null>(null);
   const buddyKey=(id:string)=>'vybe.move.buddy.'+JSON.stringify([uid,profileId,id]);
   function bindRoom(id:string,roomId:string|null){
@@ -173,12 +178,14 @@ export function MoveWorkspace({uid, profileId}: {uid: string; profileId: string}
                 <div className="mv-kicker"><Dumbbell aria-hidden/>{active ? 'In progress' : 'Guided strength'}</div>
                 <h2>{active ? 'Pick up where you left off.' : 'Your next workout.'}</h2>
                 <p>{active ? 'Workout ' + active.routine + ' · ' + formatSetCount(active.logs.length) + ' logged' : 'Choose a strength session that fits your time and equipment.'}</p>
-                {(() => { const r = active ? active.routine : (journal.entries[0]?.routine === 'A' ? 'B' : 'A'); const ids = active ? active.plan.map(p => p.exerciseId) : moveRoutines[r]; return <div className="mv-hero__plan" role="group" aria-label={'Workout ' + r + ' movements'}>
-                  <span className="mv-hero__tag">Workout {r}</span>
-                  <ul className="mv-hero__chips" aria-label="Workout details"><li><Layers aria-hidden/>{ids.length} moves</li>{active ? <li><Flame aria-hidden/>{formatSetCount(active.logs.length)} done</li> : <li><Timer aria-hidden/>{journal.entries[0]?.availableMinutes ?? 30} min</li>}</ul>
+                {(() => { const r = active ? active.routine : (journal.entries[0]?.routine === 'A' ? 'B' : 'A'); const planned = !active ? aiPlan?.workouts[r] : undefined; const ids = active ? active.plan.map(p => p.exerciseId) : planned ? planned.custom.map(e => e.exerciseId) : moveRoutines[r]; return <div className="mv-hero__plan" role="group" aria-label={'Workout ' + r + ' movements'}>
+                  <span className="mv-hero__tag">Workout {r}{planned ? ' · from your plan' : ''}</span>
+                  <ul className="mv-hero__chips" aria-label="Workout details"><li><Layers aria-hidden/>{ids.length} moves</li>{active ? <li><Flame aria-hidden/>{formatSetCount(active.logs.length)} done</li> : <li><Timer aria-hidden/>{planned ? aiPlan!.minutes : journal.entries[0]?.availableMinutes ?? 30} min</li>}</ul>
                   <ul>{ids.slice(0,6).map((id, i) => <li key={id} data-done={active ? active.logs.some(l => l.planIndex === i) || undefined : undefined}><ExerciseThumb id={id}/><span>{exerciseCatalog[id]?.name}</span></li>)}</ul></div>; })()}
                 {active && <div className="mv-hero__meter" aria-hidden="true"><i style={{width: 100 * active.logs.length / Math.max(1, active.plan.reduce((n, p) => n + p.sets, 0)) + '%'}}/></div>}
-                <Button size="lg" className="mv-cta" onClick={() => { if (active) openEntry(active.id); else {setRoom(null);setPreset(undefined);setSetup(true);} }}>{active ? 'Resume workout' : 'Start a workout'}<ArrowRight aria-hidden/></Button>
+                <Button size="lg" className="mv-cta" onClick={() => { if (active) { openEntry(active.id); return; } const r = journal.entries[0]?.routine === 'A' ? 'B' : 'A'; const planned = aiPlan?.workouts[r];
+                  if (planned) openPlan({ routine: r, minutes: aiPlan!.minutes, custom: planned.custom, title: planned.title }, aiPlan!.equipment.length ? aiPlan!.equipment : undefined);
+                  else {setRoom(null);setPreset(undefined);setSetup(true);} }}>{active ? 'Resume workout' : 'Start a workout'}<ArrowRight aria-hidden/></Button>
               </section>
               {(() => { const r = weeklyRhythm(journal.entries); return <ul className="mv-stats" aria-label="Your training stats">
                 <li><Flame aria-hidden/><b>{r.finished}</b><span>Workouts done</span></li>

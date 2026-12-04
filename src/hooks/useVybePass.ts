@@ -176,7 +176,8 @@ export function useUnclaimedRewards() {
         }
         return [];
       }
-      return data as ChallengeReward[];
+      // Rows the server retired (challenge ended unfinished) are never claimable.
+      return (data as (ChallengeReward & { expired_at?: string | null })[]).filter(row => !row.expired_at);
     },
     enabled: !!authUserId,
     networkMode: 'always',

@@ -6,7 +6,7 @@
  * never changes doses. Plans stay conservative: no calorie targets, no loads,
  * and young or unknown-age users get the youth guidance (WHO, NSCA, AASM).
  */
-import type { MoveRoutine } from './moveWorkout';
+import { exerciseCatalog, moveRoutines, type MoveCustomExercise, type MoveRoutine } from './moveWorkout';
 
 export const planGoals = [
   ['lose-fat', 'Lose weight', '🔥'], ['abs', 'Get abs', '🧱'], ['jawline', 'Sharper jawline', '🗿'],
@@ -130,4 +130,62 @@ export function buildWeeklyPlan(input: PlanInput): WeeklyPlan {
   // The guided workouts adapt to these four; the rest shape cardio and the coach's advice.
   const appGear = input.equipment ? ['bench', 'dumbbells', 'leg-press', 'lat-pulldown'].filter(id => gear.has(id)) : equipmentFor[input.location];
   return { input, headline, equipment: appGear, strengthDays, cardioMinutes, week, insights, sources };
+}
+
+export type PlanWorkout = { routine: MoveRoutine; title: string; dose: string; exercises: MoveCustomExercise[] };
+
+/**
+ * The sets and reps for each guided strength day, chosen from the goals:
+ * - New lifters and teens: 1–3 sets of 8–15 controlled reps (ACSM 2009, NSCA youth 2009) -> 2 sets.
+ * - Build muscle: about 10 hard sets per muscle a week in the 6–12 rep range (Schoenfeld 2017) -> 3 x 10.
+ * - Get stronger: heavier sets of 4–6 reps once technique is solid (ACSM 2009) -> 3 x 6.
+ * - Stamina or fat loss: 10–15+ reps for muscular endurance (ACSM 2009) -> 2 x 15.
+ * Moves keep the routine's slot order so rewards still validate, and only use equipment the user has.
+ */
+export function planWorkouts(plan: WeeklyPlan): PlanWorkout[] {
+  const { input } = plan;
+  const goals = new Set(input.goals);
+  const novice = input.experience === 'new' || input.youth;
+  const style = novice ? 'base' : goals.has('strength') ? 'strength' : goals.has('muscle') ? 'muscle'
+    : goals.has('endurance') || goals.has('lose-fat') ? 'endurance' : 'base';
+  const dose = { base: { sets: 2, reps: input.youth ? 12 : 10, note: input.youth ? '2 x 12, smooth and controlled (NSCA youth guidance)' : '2 x 10, stop 2 reps before failure (ACSM)' },
+    muscle: { sets: 3, reps: 10, note: '3 x 10, last reps hard: muscle-building range (Schoenfeld 2017)' },
+    strength: { sets: 3, reps: 6, note: '3 x 6, heavier and slow down: strength range (ACSM)' },
+    endurance: { sets: 2, reps: 15, note: '2 x 15, short rests: stamina range (ACSM)' } }[style];
+  const hold = input.experience === 'new' ? 20 : input.experience === 'some' ? 30 : 45;
+  const moves = input.minutes === 15 ? 3 : input.minutes === 30 ? 5 : 6;
+  const gear = plan.equipment;
+  const fits = (id: string) => exerciseCatalog[id]?.equipment.every(item => gear.includes(item));
+  const routines = [...new Set(plan.week.flatMap(day => day.routine ? [day.routine] : []))];
+  return routines.map(routine => {
+    const picked = moveRoutines[routine].map(slot => [slot, ...exerciseCatalog[slot].alternatives].find(fits)).filter((id): id is string => !!id);
+    // Short sessions keep the big lower-body, push and pull moves and drop the extra core work first.
+    const kept = picked.length > moves ? [...picked.slice(0, moves - 1), picked[picked.length - 1]] : picked;
+    const exercises = kept.map(id => {
+      const seconds = exerciseCatalog[id].measure === 'seconds';
+      const target = seconds ? Math.min(60, hold + (style === 'endurance' ? 15 : 0)) : dose.reps;
+      return { exerciseId: id, sets: dose.sets, target, note: seconds ? `${dose.sets} x ${target} s hold, brace and breathe` : dose.note };
+    });
+    return { routine, title: `${plan.headline} · Workout ${routine}`.slice(0, 60), dose: dose.note, exercises };
+  });
+}
+
+export type SavedPlanWorkouts = { minutes: 15 | 30 | 45 | 60; equipment: string[]; workouts: Partial<Record<MoveRoutine, { title: string; custom: MoveCustomExercise[] }>> };
+
+/** Reads the plan generator's saved workouts from `move_preferences/saved-plan`; anything malformed is dropped. */
+export function cleanSavedWorkouts(value: unknown): SavedPlanWorkouts | null {
+  const v = value as Record<string, unknown> | null;
+  if (!v || typeof v !== 'object' || v.source !== 'ai-plan' || !v.workouts || typeof v.workouts !== 'object') return null;
+  const minutes = [15, 30, 45, 60].includes(Number(v.minutes)) ? Number(v.minutes) as SavedPlanWorkouts['minutes'] : 30;
+  const workouts: SavedPlanWorkouts['workouts'] = {};
+  for (const routine of ['A', 'B'] as const) {
+    const w = (v.workouts as Record<string, unknown>)[routine] as Record<string, unknown> | undefined;
+    const custom = (Array.isArray(w?.custom) ? w!.custom : []).filter((e): e is MoveCustomExercise => !!e && typeof e === 'object'
+      && typeof (e as MoveCustomExercise).exerciseId === 'string' && Object.prototype.hasOwnProperty.call(exerciseCatalog, (e as MoveCustomExercise).exerciseId)
+      && Number.isFinite((e as MoveCustomExercise).sets) && Number.isFinite((e as MoveCustomExercise).target)).slice(0, 6);
+    if (custom.length) workouts[routine] = { title: typeof w?.title === 'string' ? w.title.slice(0, 60) : `Workout ${routine}`, custom };
+  }
+  if (!workouts.A && !workouts.B) return null;
+  const equipment = Array.isArray(v.equipment) ? v.equipment.filter((id): id is string => typeof id === 'string').slice(0, 20) : [];
+  return { minutes, equipment, workouts };
 }

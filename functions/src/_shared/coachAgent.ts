@@ -112,3 +112,37 @@ export function plainReply(text: string) {
     .replace(/[ \t]+\n/g, '\n')
     .trim();
 }
+
+/** Approximate coordinates from the app (already rounded on the device); anything else is ignored. */
+export function nearPoint(value: unknown): { lat: number; lng: number } | null {
+  if (!value || typeof value !== 'object') return null;
+  const { lat, lng } = value as Record<string, unknown>;
+  if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  return { lat: Math.round(lat * 100) / 100, lng: Math.round(lng * 100) / 100 };
+}
+
+/** Citations from the search tool plus the https pages the model listed in its JSON, without duplicates. */
+export function mergeGymSources(cited: { uri: string; title: string }[], listed: unknown): { uri: string; title: string }[] {
+  const extra = (Array.isArray(listed) ? listed : []).map(s => {
+    const row = (s && typeof s === 'object' ? s : {}) as Record<string, unknown>;
+    const uri = typeof row.url === 'string' ? row.url : typeof row.uri === 'string' ? row.uri : '';
+    return { uri: uri.replace(/[?&]utm_source=openai$/, ''), title: text(row.title, 120) };
+  }).filter(s => /^https:\/\/[^\s/]+\.[^\s]+$/i.test(s.uri) && s.uri.length <= 500);
+  const seen = new Set<string>();
+  return [...cited, ...extra].filter(s => !seen.has(s.uri) && !!seen.add(s.uri)).slice(0, 6);
+}
+
+const equipmentWords: [RegExp, string[]][] = [
+  [/power rack|squat rack|squat cage|half rack/i, ['squat-rack', 'barbell']], [/deadlift platform|olympic|barbell|free weight/i, ['barbell', 'dumbbells']],
+  [/dumbbell|free weight/i, ['dumbbells']], [/bench/i, ['bench']], [/smith/i, ['smith-machine']], [/cable|functional trainer|crossover/i, ['cable-machine']],
+  [/leg press/i, ['leg-press']], [/pulldown|pull-down/i, ['lat-pulldown']], [/pull-?up|chin-?up|rig\b/i, ['pull-up-bar']], [/kettlebell/i, ['kettlebells']],
+  [/band/i, ['resistance-bands']], [/treadmill/i, ['treadmill']], [/spin|cycle|bike/i, ['bike']], [/rower|rowing/i, ['rower']], [/elliptical/i, ['elliptical']],
+  [/stair|step ?mill/i, ['stair-climber']], [/pool|swim/i, ['pool']], [/turf/i, ['turf']],
+];
+
+/** Equipment ids the model returned, plus ids clearly named in its amenity list (e.g. "power racks"). */
+export function gymEquipmentFrom(raw: unknown, other: string[], vocabulary: readonly string[]): string[] {
+  const ids = (Array.isArray(raw) ? raw : []).filter((id): id is string => typeof id === 'string' && vocabulary.includes(id));
+  for (const item of other) for (const [pattern, mapped] of equipmentWords) if (pattern.test(item)) ids.push(...mapped);
+  return [...new Set(ids.filter(id => vocabulary.includes(id)))];
+}

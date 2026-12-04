@@ -273,6 +273,10 @@ export default function ChallengesHubPage() {
         queryClient.setQueryData(unclaimedKey, previousUnclaimed);
         return;
       }
+      if (result.ended) {
+        void queryClient.invalidateQueries({ queryKey: ['unclaimed-rewards'] });
+        return;
+      }
       void queryClient.invalidateQueries({ queryKey: ['claimed-rewards'] });
       void queryClient.invalidateQueries({ queryKey: ['unclaimed-rewards'] });
       void queryClient.invalidateQueries({ queryKey: ['challenge-progress'] });

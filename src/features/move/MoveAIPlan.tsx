@@ -1,10 +1,15 @@
 import { useEffect, useState } from 'react';
-import { BookOpen, Check, Dumbbell, ExternalLink, Footprints, Loader2, MapPin, Moon, Play, Plus, RefreshCw, Search, Sparkles, StretchHorizontal, X, Zap } from 'lucide-react';
+import { BookOpen, Check, Dumbbell, ExternalLink, Footprints, Loader2, LocateFixed, MapPin, Moon, Play, Plus, RefreshCw, Search, Sparkles, StretchHorizontal, X, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { moveCall, type MoveOwner } from './moveService';
 import type { BuddyPlan } from './GymBro';
-import { buildWeeklyPlan, gymEquipment, planGoals, planLocations, planSources, validPlanInput, type GymEquipmentId, type PlanDayKind, type PlanExperience, type PlanGoal, type PlanInput, type PlanLocation, type WeeklyPlan } from './movePlanEngine';
-import { loadGymProfile, lookUpGym, saveGymProfile, type GymProfile } from './moveGym';
+import { buildWeeklyPlan, gymEquipment, planGoals, planLocations, planSources, planWorkouts, validPlanInput, type GymEquipmentId, type PlanWorkout, type PlanDayKind, type PlanExperience, type PlanGoal, type PlanInput, type PlanLocation, type WeeklyPlan } from './movePlanEngine';
+import { loadGymProfile, lookUpGym, lookUpGymNear, saveGymProfile, type GymProfile } from './moveGym';
+import { exerciseCatalog } from './moveWorkout';
+import { setDocument } from '@/lib/firebase/firestoreDb';
+
+/** Other MOVE views reload the saved plan when this fires. */
+export const PLAN_SAVED_EVENT = 'vybe-move-plan-saved';
 
 type Coach = { summary: string; tips: string[] };
 const dayIcon: Record<PlanDayKind, typeof Dumbbell> = { strength: Dumbbell, cardio: Footprints, intervals: Zap, mobility: StretchHorizontal, rest: Moon };
@@ -28,6 +33,8 @@ export function MoveAIPlan({ owner, youth, onStart }: { owner: MoveOwner; youth:
   const [coach, setCoach] = useState<Coach | null>(null);
   const [thinking, setThinking] = useState(false);
   const [notice, setNotice] = useState('');
+  const [applied, setApplied] = useState('');
+  const workouts: PlanWorkout[] = plan ? planWorkouts(plan) : [];
 
   useEffect(() => {
     let live = true;
@@ -49,11 +56,11 @@ export function MoveAIPlan({ owner, youth, onStart }: { owner: MoveOwner; youth:
   const toggleGear = (id: GymEquipmentId) => setGear(current => current.includes(id) ? current.filter(g => g !== id) : [...current, id]);
   function pickLocation(id: PlanLocation) { setLocation(id); if (id !== 'gym') setGear(presetGear[id]); else if (gym) setGear(gym.equipment); }
 
-  async function findGym() {
-    if (place.trim().length < 3) { setNotice('Type your gym name and city, or its address.'); return; }
+  async function findGym(near = false) {
+    if (!near && place.trim().length < 3) { setNotice('Type your gym name and city, or its address.'); return; }
     setSearching(true); setNotice('');
     try {
-      const found = await lookUpGym(owner, place.trim());
+      const found = near ? await lookUpGymNear(owner, place) : await lookUpGym(owner, place.trim());
       setGym(found); setGear(found.equipment); setLocation('gym');
       void saveGymProfile(owner, found);
       if (!found.equipment.length) setAddOpen(true);
@@ -62,12 +69,27 @@ export function MoveAIPlan({ owner, youth, onStart }: { owner: MoveOwner; youth:
   }
   function keepGear() { if (gym) { const next = { ...gym, equipment: gear }; setGym(next); void saveGymProfile(owner, next); } }
 
+  /** Writes this plan's workouts into My plan, so Start and the Today card use them. */
+  async function applyPlan(next: ReturnType<typeof buildWeeklyPlan>) {
+    const list = planWorkouts(next);
+    if (!list.length) return;
+    const first = list[0];
+    const saved = { routine: first.routine, minutes: next.input.minutes, days: Math.min(3, Math.max(1, next.strengthDays)), title: first.title, custom: first.exercises,
+      workouts: Object.fromEntries(list.map(w => [w.routine, { title: w.title, custom: w.exercises }])), source: 'ai-plan', equipment: next.equipment, updatedAt: Date.now(), version: 3 };
+    try {
+      await setDocument('profiles/' + owner.profileId + '/move_preferences', 'saved-plan', saved, false);
+      setApplied('Your workouts now follow this plan: ' + first.dose + '.');
+      window.dispatchEvent(new Event(PLAN_SAVED_EVENT));
+    } catch { setApplied('Your plan is ready below, but it could not be saved to your account. Try again.'); }
+  }
+
   async function generate() {
     const input: PlanInput = { goals, location, days, minutes, experience, youth, equipment: gear, ...(location === 'gym' && gym ? { gymName: gym.name } : {}) };
     if (!validPlanInput(input)) { setNotice('Pick 1 to 4 goals.'); return; }
     keepGear();
     const next = buildWeeklyPlan(input);
-    setPlan(next); setCoach(null); setNotice(''); setThinking(true);
+    setPlan(next); setCoach(null); setNotice(''); setApplied(''); setThinking(true);
+    void applyPlan(next);
     const remember = (c: Coach | null) => { try { localStorage.setItem(storageKey(owner), JSON.stringify({ input: { goals, location, days, minutes, experience, equipment: gear, ...(input.gymName ? { gymName: input.gymName } : {}) }, coach: c })); } catch { /* optional */ } };
     remember(null);
     try {
@@ -92,6 +114,7 @@ export function MoveAIPlan({ owner, youth, onStart }: { owner: MoveOwner; youth:
         <MapPin aria-hidden/><input aria-label="Gym name and city, or address" maxLength={160} value={place} onChange={e => setPlace(e.target.value)} placeholder="Gym name + city, or street address"/>
         <Button type="submit" size="sm" disabled={searching || place.trim().length < 3}>{searching ? <Loader2 className="animate-spin" aria-hidden/> : <Search aria-hidden/>}{searching ? 'Searching' : 'Find'}</Button>
       </form>
+      <button type="button" className="mv-gym__near" disabled={searching} onClick={() => void findGym(true)}><LocateFixed aria-hidden/>Use my location{place.trim().length >= 3 ? ' to find ' + place.trim().slice(0, 40) : ' to find the nearest gym'}</button>
       {searching && <p className="mv-aiplan__typing"><Sparkles aria-hidden/>VYBE AI is looking up your gym's equipment<i/><i/><i/></p>}
       {gym && !searching && <article className="mv-gym__card">
         <div className="mv-gym__title"><span aria-hidden>🏟️</span><div><b>{gym.name}</b>{gym.address && <small>{gym.address}</small>}</div></div>
@@ -131,8 +154,13 @@ export function MoveAIPlan({ owner, youth, onStart }: { owner: MoveOwner; youth:
       <ol className="mv-plan-week" aria-label="Your week">{plan.week.map((d, i) => { const Icon = dayIcon[d.kind]; return <li key={d.day} data-kind={d.kind} style={{ animationDelay: i * 50 + 'ms' }}>
         <span className="mv-plan-week__day">{d.day}</span><Icon aria-hidden/>
         <div><b>{d.title}</b><small>{d.detail}{d.minutes ? ' · ' + d.minutes + ' min' : ''}</small></div>
-        {d.routine && <Button size="sm" aria-label={'Start ' + d.day + ' workout ' + d.routine} onClick={() => onStart({ routine: d.routine!, minutes: d.minutes, days: Math.min(3, Math.max(1, plan.strengthDays)) as 1 | 2 | 3 }, plan.equipment)}><Play aria-hidden/>Start</Button>}
+        {d.routine && <Button size="sm" aria-label={'Start ' + d.day + ' workout ' + d.routine} onClick={() => { const w = workouts.find(x => x.routine === d.routine); onStart({ routine: d.routine!, minutes: d.minutes, days: Math.min(3, Math.max(1, plan.strengthDays)) as 1 | 2 | 3, ...(w ? { custom: w.exercises, title: w.title } : {}) }, plan.equipment); }}><Play aria-hidden/>Start</Button>}
       </li>; })}</ol>
+      {applied && <p role="status" className="mv-aiplan__applied"><Check aria-hidden/>{applied}</p>}
+      {workouts.length > 0 && <div className="mv-aiplan__workouts"><h3><Dumbbell aria-hidden/>Your workouts</h3>
+        {workouts.map(w => <article key={w.routine}><b>Workout {w.routine}</b><ul>{w.exercises.map(e => <li key={e.exerciseId}>
+          <span>{exerciseCatalog[e.exerciseId]?.name ?? e.exerciseId}</span><small>{e.sets} x {e.target}{exerciseCatalog[e.exerciseId]?.measure === 'seconds' ? ' s' : ''}</small></li>)}</ul></article>)}
+        <p className="mv-aiplan__cites">Sets and reps from <a href={planSources.acsm2009.url} target="_blank" rel="noopener noreferrer">ACSM</a>, <a href={planSources.schoenfeld2017.url} target="_blank" rel="noopener noreferrer">Schoenfeld 2017</a> and <a href={planSources.faigenbaum2009.url} target="_blank" rel="noopener noreferrer">NSCA youth guidance</a>. They adapt to your equipment.</p></div>}
       <div className="mv-aiplan__why"><h3><BookOpen aria-hidden/>Why this works</h3>
         {plan.insights.map(item => <article key={item.title}><b>{item.title}</b><p>{item.body}</p>
           <p className="mv-aiplan__cites">{item.sources.map(id => <a key={id} href={planSources[id].url} target="_blank" rel="noopener noreferrer">{planSources[id].label}</a>)}</p></article>)}</div>

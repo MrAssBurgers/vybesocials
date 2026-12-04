@@ -672,3 +672,18 @@
 .mv-setup__coach { margin: 0; padding: .6rem .75rem; border-radius: .9rem; font-size: .84rem; background: hsl(var(--primary) / .1); border: 1px solid hsl(var(--primary) / .3); }
 @media (prefers-reduced-motion: reduce) { .mv-coachcard { animation: none; } }
 .reduce-motion .mv-coachcard { animation: none; }
+
+/* Plan generator: near-me gym search and the workouts it writes into My plan. */
+.mv-gym__near { display: inline-flex; align-items: center; gap: .4rem; justify-self: start; min-height: 40px; padding: .35rem .9rem; border-radius: 999px; border: 1px solid hsl(var(--foreground) / .16); background: transparent; color: var(--mv-primary); font-size: .85rem; font-weight: 600; }
+.mv-gym__near svg { width: 1rem; height: 1rem; }
+.mv-gym__near:disabled { opacity: .55; }
+.mv-gym__near:focus-visible { outline: 2px solid var(--mv-primary); outline-offset: 2px; }
+.mv-aiplan__applied { display: flex; align-items: flex-start; gap: .45rem; padding: .65rem .8rem; border-radius: .9rem; background: hsl(var(--primary) / .12); font-size: .88rem; }
+.mv-aiplan__applied svg { width: 1rem; height: 1rem; flex: none; margin-top: .15rem; color: var(--mv-primary); }
+.mv-aiplan__workouts { display: grid; gap: .6rem; }
+.mv-aiplan__workouts h3 { display: flex; align-items: center; gap: .4rem; }
+.mv-aiplan__workouts h3 svg { width: 1.05rem; height: 1.05rem; color: var(--mv-primary); }
+.mv-aiplan__workouts article { padding: .75rem .9rem; border-radius: 1rem; background: hsl(var(--foreground) / .035); }
+.mv-aiplan__workouts ul { display: grid; gap: .3rem; margin-top: .4rem; }
+.mv-aiplan__workouts li { display: flex; justify-content: space-between; gap: .75rem; font-size: .88rem; }
+.mv-aiplan__workouts li small { font-variant-numeric: tabular-nums; color: hsl(var(--foreground) / .7); white-space: nowrap; }

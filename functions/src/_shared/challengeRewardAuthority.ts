@@ -14,6 +14,21 @@ const MAX_REWARD_XP = 100_000;
 const AUTHORITY = '_challenge_reward_authority';
 const aliases = ({ authUid, profileId }: ChallengeActor) => [...new Set([authUid, profileId])];
 const review = () => new HttpsError('failed-precondition', 'This reward needs reconciliation. Please contact support.');
+/** The challenge period is over and the activity did not meet it (or the challenge can no longer be found). */
+export const ENDED_MESSAGE = 'This challenge ended before it was finished, so there is no reward to claim.';
+const ended = () => new HttpsError('failed-precondition', ENDED_MESSAGE, { reason: 'challenge_ended' });
+
+/** Rotation used to delete yesterday's challenges. Their ids keep the period and template, so the
+ * definition can be rebuilt from the template and the activity checked against that period. */
+async function archivedChallenge(tx: Transaction, db: Firestore, challengeId: string): Promise<Row | null> {
+  const match = /^(daily|weekly)_(\d{4}-\d{2}-\d{2})_(.+)$/.exec(challengeId);
+  if (!match || match[3].includes('/')) return null;
+  const template = (await tx.get(db.collection('challenge_templates').doc(match[3]))).data();
+  if (!template || template.type !== match[1]) return null;
+  return { type: match[1], requirement_type: template.requirement_type, requirement_count: template.requirement_count ?? 1,
+    reward_xp: template.reward_xp ?? (match[1] === 'daily' ? 25 : 75), reward_badge_id: template.reward_badge_id ?? null,
+    active_date: match[1] === 'daily' ? match[2] : null, active_week_start: match[1] === 'weekly' ? match[2] : null };
+}
 
 export const rewardAuthorityId = (authUid: string, challengeId: string) => createHash('sha256').update(JSON.stringify([authUid, challengeId])).digest('hex');
 
@@ -169,7 +184,8 @@ async function activityCount(tx: Transaction, db: Firestore, actor: ChallengeAct
     const postType = String(row.post_type || row.type || row.media_type || 'post');
     if (kind === 'clip' && !['short', 'video', 'clip'].includes(postType)) continue;
     if (kind === 'post' && ['short', 'video', 'clip', 'story'].includes(postType)) continue;
-    if (kind === 'snap_sent' && row.message_type !== 'vybe') continue;
+    // Same snap rule as the DM relationship engine: photo/video snaps, not text.
+    if (kind === 'snap_sent' && !isSnapMessage(row)) continue;
     // Repeated reactions/follows on the same target count once, even when a
     // legacy client was able to create duplicate rows with arbitrary IDs.
     const target = kind === 'follow' ? row.following_id
@@ -182,6 +198,12 @@ async function activityCount(tx: Transaction, db: Firestore, actor: ChallengeAct
     if (unique.size >= challenge.required) break;
   }
   return Math.min(unique.size, challenge.required);
+}
+
+export function isSnapMessage(row: Row): boolean {
+  const type = String(row.message_type || '').toLowerCase();
+  if (type === 'vybe' || type === 'snap') return true;
+  return (type === 'image' || type === 'video' || type === 'media') && row.media_type !== 'text' && typeof row.media_url === 'string' && !!row.media_url;
 }
 
 function validateAuthority(row: Row, actor: ChallengeActor, challengeId: string) {
@@ -213,6 +235,8 @@ export interface ProgressChange {
   current_count: number;
   is_completed: boolean;
   newly_completed: boolean;
+  /** The challenge period is over (so an incomplete challenge can never complete). */
+  ended?: boolean;
 }
 
 /** Issue proof and its public UI mirrors in one transaction. Never reuse an
@@ -237,8 +261,9 @@ export async function reconcileChallenge(db: Firestore, actor: ChallengeActor, c
       validateAuthority(existingGrant, actor, challengeId);
       return { challenge_id: challengeId, previous_count: previousCount, current_count: Number(existingGrant.requirement_count), is_completed: true, newly_completed: false };
     }
-    if (!challengeSnap.exists) throw review();
-    const challenge = definition(challengeId, challengeSnap.data()!, nowMs);
+    const challengeRow = challengeSnap.exists ? challengeSnap.data()! : await archivedChallenge(tx, db, challengeId);
+    if (!challengeRow) throw ended();
+    const challenge = definition(challengeId, challengeRow, nowMs);
     const legacy = await tx.get(db.collection('challenge_rewards')
       .where('user_id', 'in', aliases(actor)).where('challenge_id', '==', challengeId).limit(10));
     if (legacy.size >= 10) throw review();
@@ -270,7 +295,7 @@ export async function reconcileChallenge(db: Firestore, actor: ChallengeActor, c
     });
     return { challenge_id: challengeId, previous_count: previousCount,
       current_count: complete ? challenge.required : count, is_completed: complete,
-      newly_completed: complete && !previouslyClaimed };
+      newly_completed: complete && !previouslyClaimed, ended: challenge.end > 0 && challenge.end <= nowMs };
   });
 }
 
@@ -297,8 +322,17 @@ export async function consumeChallengeReward(db: Firestore, actor: ChallengeActo
       return { success: true, challenge_id: challengeId, xp_gained: 0, already_claimed: true };
     });
   }
-  await reconcileChallenge(db, actor, challengeId, nowMs);
   const now = new Date(nowMs).toISOString();
+  // A reward row for a challenge that ended unfinished (or no longer exists) can never be claimed.
+  // Mark the UI mirror so the app stops offering it; no XP or proof changes.
+  const retire = async () => { try { await rewardRef.update({ expired_at: now }); } catch { /* the error still reaches the app */ } return ended(); };
+  let change: ProgressChange;
+  try { change = await reconcileChallenge(db, actor, challengeId, nowMs); }
+  catch (error) { if (error instanceof HttpsError && (error.details as { reason?: string } | undefined)?.reason === 'challenge_ended') throw await retire(); throw error; }
+  if (!change.is_completed) {
+    if (change.ended) throw await retire();
+    throw new HttpsError('failed-precondition', 'Finish this challenge first, then claim it.', { reason: 'not_finished' });
+  }
   const verifiedRef = db.collection('_verified_xp_authority').doc(actor.authUid);
   return tokenAccountTransaction(db, actor, async tx => {
     await assertTokenActor(tx, db, actor);

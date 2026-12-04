@@ -1,20 +1,14 @@
 import { useState, useEffect } from 'react';
 
-function getNextMidnight(): Date {
-  const now = new Date();
-  const next = new Date(now);
-  next.setHours(24, 0, 0, 0);
-  return next;
+// Challenges rotate on UTC days and UTC weeks (functions/src/challenges.ts), not local midnight.
+export function getNextMidnight(now = new Date()): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
 }
 
-function getNextMonday(): Date {
-  const now = new Date();
-  const day = now.getDay(); // 0=Sun, 1=Mon...
-  const daysUntilMonday = day === 0 ? 1 : day === 1 ? 7 : 8 - day;
-  const next = new Date(now);
-  next.setDate(now.getDate() + daysUntilMonday);
-  next.setHours(0, 0, 0, 0);
-  return next;
+export function getNextMonday(now = new Date()): Date {
+  const day = now.getUTCDay(); // 0=Sun, 1=Mon...
+  const daysUntilMonday = day === 0 ? 1 : 8 - day;
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + daysUntilMonday));
 }
 
 function formatCountdown(ms: number): string {

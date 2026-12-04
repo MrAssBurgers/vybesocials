@@ -24,6 +24,9 @@ function pickTemplates(
     .slice(0, limit);
 }
 
+/** How long ended daily/weekly challenges stay readable for late claims. */
+export const ENDED_KEEP_DAYS = 35;
+
 export interface RotateChallengesResult {
   ok: true;
   dailyCreated: number;
@@ -50,34 +53,21 @@ export async function rotateChallengesCore(): Promise<RotateChallengesResult> {
     const activeDate = ch.active_date ? String(ch.active_date).slice(0, 10) : null;
     const activeWeek = ch.active_week_start ? String(ch.active_week_start).slice(0, 10) : null;
 
-    if (type === 'daily' && activeDate && activeDate < today) {
-      await doc.ref.delete();
-      continue;
-    }
-    if (type === 'weekly' && activeWeek && activeWeek < weekStart) {
-      await doc.ref.delete();
+    // Ended challenges are kept (inactive) for a while so rewards earned on the last day can still be
+    // verified and claimed after the reset. Deleting them made those rewards unclaimable.
+    const periodStart = type === 'daily' ? activeDate : activeWeek;
+    const ageDays = periodStart ? (nowMs - Date.parse(`${periodStart}T00:00:00Z`)) / 86400000 : 0;
+    if ((type === 'daily' && activeDate && activeDate < today) || (type === 'weekly' && activeWeek && activeWeek < weekStart)) {
+      if (ageDays > ENDED_KEEP_DAYS) await doc.ref.delete();
+      else if (ch.is_active !== false) await doc.ref.update({ is_active: false, updated_at: nowIso });
       continue;
     }
 
     const endsAt = ch.ends_at ? Date.parse(String(ch.ends_at)) : NaN;
     if (!Number.isNaN(endsAt) && endsAt < nowMs) {
-      await doc.ref.delete();
+      if (nowMs - endsAt > ENDED_KEEP_DAYS * 86400000) await doc.ref.delete();
+      else if (ch.is_active !== false) await doc.ref.update({ is_active: false, updated_at: nowIso });
       continue;
-    }
-
-    const staleDaily =
-      type === 'daily' &&
-      activeDate &&
-      Date.parse(`${activeDate}T00:00:00Z`) < nowMs - 7 * 86400000 &&
-      ch.is_active === false;
-    const staleWeekly =
-      type === 'weekly' &&
-      activeWeek &&
-      Date.parse(`${activeWeek}T00:00:00Z`) < nowMs - 28 * 86400000 &&
-      ch.is_active === false;
-
-    if (staleDaily || staleWeekly) {
-      await doc.ref.delete();
     }
   }
 

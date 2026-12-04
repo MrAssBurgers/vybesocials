@@ -40,3 +40,23 @@ export async function lookUpGym(owner: MoveOwner, place: string): Promise<GymPro
   if (!found) throw new Error('No gym matched. Try the name with the city, or the street address.');
   return found;
 }
+
+/** The device position, rounded to about 1 km so only a neighborhood leaves the phone. */
+export function approximatePosition(timeoutMs = 12000): Promise<{ lat: number; lng: number }> {
+  return new Promise((resolve, reject) => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) { reject(new Error('Location is not available on this device. Type your gym instead.')); return; }
+    navigator.geolocation.getCurrentPosition(
+      pos => resolve({ lat: Math.round(pos.coords.latitude * 100) / 100, lng: Math.round(pos.coords.longitude * 100) / 100 }),
+      err => reject(new Error(err.code === 1 ? 'Location is off for VYBE. Allow location, or type your gym name and city.' : 'Could not get your location. Type your gym name and city.')),
+      { enableHighAccuracy: false, maximumAge: 10 * 60_000, timeout: timeoutMs },
+    );
+  });
+}
+
+/** Finds the closest gym to the user's approximate position (optionally matching a name they typed). */
+export async function lookUpGymNear(owner: MoveOwner, name = ''): Promise<GymProfile> {
+  const near = await approximatePosition();
+  const found = cleanGymProfile(await moveCall<unknown>('gymBroCoach', owner, { action: 'gym', near, ...(name.trim().length >= 3 ? { place: name.trim() } : {}) }));
+  if (!found) throw new Error('No gym found near you. Type its name and city instead.');
+  return found;
+}
