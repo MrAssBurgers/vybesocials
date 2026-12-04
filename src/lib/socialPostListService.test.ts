@@ -37,14 +37,27 @@ describe('checked post list transport', () => {
   });
   it.each([
     { ownerUid: 'bob' }, { viewerProfileId: 'old-profile' }, { selection: { ...receipt().selection, scope: 'search' } },
-    { posts: [row, row] }, { posts: [{ ...row, mediaUrl: 'https://password:secret@example.test/a.png' }] },
-    { posts: [{ ...row, caption: '', mediaUrl: null }] }, { unavailableSavedPostIds: ['one'] }, { unavailableSavedPostIds: ['gone', 'gone'] },
-    { extraPrivateNotes: 'never render' }, { posts: [{ ...row, privateField: 'never render' }] },
-    { posts: [{ ...row, publicationRevision: undefined }] }, { posts: [{ ...row, publicationRevision: 'unproven' }] },
-    { posts: [{ ...row, needsOwnerConfirmation: true }] },
+    { unavailableSavedPostIds: ['gone', 'gone'] }, { extraPrivateNotes: 'never render' },
   ])('rejects malformed or foreign receipt %#', async patch => {
     state.invoke.mockResolvedValue({ data: { ...receipt(), ...patch } });
     await expect(readSocialPostList(input, () => {})).rejects.toThrow(/verified/);
+  });
+  it.each([
+    { ...row, mediaUrl: 'https://password:secret@example.test/a.png' }, { ...row, caption: '', mediaUrl: null },
+    { ...row, privateField: 'never render' }, { ...row, publicationRevision: undefined }, { ...row, publicationRevision: 'unproven' },
+    { ...row, needsOwnerConfirmation: true },
+  ])('never shows a malformed post, but keeps the rest of the grid %#', async bad => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    state.counts.mockResolvedValue({ two: 1 });
+    state.invoke.mockResolvedValue({ data: { ...receipt(), posts: [bad, { ...row, id: 'two' }] } });
+    expect((await readSocialPostList(input, () => {})).posts.map(post => post.id)).toEqual(['two']);
+  });
+  it('shows a repeated post once and never one listed as unavailable', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    state.invoke.mockResolvedValue({ data: { ...receipt(), posts: [row, row] } });
+    expect((await readSocialPostList(input, () => {})).posts.map(post => post.id)).toEqual(['one']);
+    state.invoke.mockResolvedValue({ data: { ...receipt(), unavailableSavedPostIds: ['one'] } });
+    expect((await readSocialPostList(input, () => {})).posts).toEqual([]);
   });
   it('preserves failures, changed-account results and filtered page cursors', async () => {
     state.invoke.mockResolvedValue({ error: { code: 'permission-denied', message: 'Access changed' } });

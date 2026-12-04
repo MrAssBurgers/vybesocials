@@ -643,3 +643,32 @@
 .mv-goal-grid { gap: .4rem; }
 
 .mv-chat input[type="file"][hidden] { display: none !important; }
+
+/* GymBro agent cards: coach-built workouts, recipes and web sources. */
+.mv-chat__list > li.mv-chat__rich { max-width: 96%; width: 96%; }
+.mv-coachcard { display: grid; gap: .6rem; margin-top: .65rem; padding: .8rem; border-radius: 1.1rem; background: hsl(var(--background) / .7); border: 1px solid hsl(var(--primary) / .35); white-space: normal; animation: mv-rise .3s var(--mv-ease) both; }
+.mv-coachcard header { display: flex; align-items: center; gap: .6rem; }
+.mv-coachcard header > div { min-width: 0; } .mv-coachcard header b { display: block; font-size: .98rem; line-height: 1.25; }
+.mv-coachcard header small { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; font-size: .74rem; color: hsl(var(--muted-foreground)); }
+.mv-coachcard header small svg { width: .8rem; height: .8rem; }
+.mv-coachcard__icon { display: grid; place-items: center; flex: none; width: 2.3rem; height: 2.3rem; border-radius: .8rem; background: var(--mv-grad); color: var(--mv-on-primary); }
+.mv-coachcard__icon svg { width: 1.15rem; height: 1.15rem; }
+.mv-coachcard__moves { display: grid; gap: .4rem; counter-reset: move; }
+.mv-coachcard__moves li { display: grid; grid-template-columns: 2.7rem 1fr; gap: .6rem; align-items: center; padding: .35rem; border-radius: .85rem; background: hsl(var(--foreground) / .04); }
+.mv-coachcard__moves .mv-thumb { width: 2.7rem; }
+.mv-coachcard__moves b { display: block; font-size: .86rem; } .mv-coachcard__moves small { font-size: .74rem; color: var(--mv-primary); font-weight: 600; }
+.mv-coachcard__moves p { margin: .1rem 0 0; font-size: .74rem; line-height: 1.35; color: hsl(var(--muted-foreground)); }
+.mv-coachcard h4 { margin: .15rem 0 0; font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: hsl(var(--muted-foreground)); }
+.mv-coachcard__tags { display: flex; flex-wrap: wrap; gap: .3rem; } .mv-coachcard__tags span { padding: .15rem .5rem; border-radius: 999px; font-size: .7rem; background: hsl(var(--primary) / .12); color: var(--mv-primary); }
+.mv-coachcard__ingredients { display: grid; gap: .2rem; } .mv-coachcard__ingredients li { display: flex; justify-content: space-between; gap: .75rem; font-size: .84rem; padding: .2rem 0; border-bottom: 1px dashed hsl(var(--foreground) / .1); }
+.mv-coachcard__ingredients small { flex: none; color: hsl(var(--muted-foreground)); }
+.mv-coachcard__steps { display: grid; gap: .35rem; padding-left: 1.2rem; list-style: decimal; font-size: .84rem; line-height: 1.4; }
+.mv-coachcard__fine { margin: 0; font-size: .7rem; line-height: 1.35; color: hsl(var(--muted-foreground)); }
+.mv-coachcard__actions { display: flex; flex-wrap: wrap; gap: .45rem; } .mv-coachcard__actions button { border-radius: 999px; gap: .3rem; } .mv-coachcard__actions button svg { width: .9rem; }
+.mv-coachsources { margin-top: .55rem; font-size: .78rem; white-space: normal; } .mv-coachsources summary { cursor: pointer; color: hsl(var(--muted-foreground)); font-weight: 600; }
+.mv-coachsources ul { display: grid; gap: .3rem; margin-top: .4rem; }
+.mv-coachsources a { display: grid; grid-template-columns: .9rem 1fr; column-gap: .4rem; align-items: center; color: inherit; text-decoration: none; }
+.mv-coachsources a svg { width: .8rem; color: var(--mv-primary); grid-row: span 2; } .mv-coachsources a small { color: hsl(var(--muted-foreground)); font-size: .7rem; }
+.mv-setup__coach { margin: 0; padding: .6rem .75rem; border-radius: .9rem; font-size: .84rem; background: hsl(var(--primary) / .1); border: 1px solid hsl(var(--primary) / .3); }
+@media (prefers-reduced-motion: reduce) { .mv-coachcard { animation: none; } }
+.reduce-motion .mv-coachcard { animation: none; }

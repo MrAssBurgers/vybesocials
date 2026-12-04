@@ -1,13 +1,13 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { BatteryMedium, Dumbbell, Eye, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ExerciseThumb } from './ExerciseMotion';
-import { createSession, exerciseCatalog, moveRoutines, type MoveSession } from './moveWorkout';
+import { createSession, exerciseCatalog, moveRoutines, type MoveCustomExercise, type MoveSession } from './moveWorkout';
 
-type Props = { entries: MoveSession[]; onStart: (session: MoveSession) => void; onCancel: () => void; busy: boolean; youth?: boolean; preset?:{routine:'A'|'B';minutes:number;equipment?:string[];days?:1|2|3;swap?:string} };
+type Props = { entries: MoveSession[]; onStart: (session: MoveSession) => void; onCancel: () => void; busy: boolean; youth?: boolean; preset?:{routine:'A'|'B';minutes:number;equipment?:string[];days?:1|2|3;swap?:string;custom?:MoveCustomExercise[];title?:string}; gym?:{name:string;equipment:string[]}|null };
 const equipmentChoices = [['bench', 'Bench'], ['dumbbells', 'Dumbbells'], ['leg-press', 'Leg press'], ['lat-pulldown', 'Lat pulldown']];
 
-export function MoveSetup({ entries, onStart, onCancel, busy, youth, preset }: Props) {
+export function MoveSetup({ entries, onStart, onCancel, busy, youth, preset, gym }: Props) {
   const last = entries[0];
   const [routine, setRoutine] = useState<'A'|'B'>(preset?.routine ?? (last?.routine === 'A' ? 'B' : 'A'));
   const [unit, setUnit] = useState<'lb'|'kg'>(last?.unit ?? 'lb');
@@ -17,7 +17,12 @@ export function MoveSetup({ entries, onStart, onCancel, busy, youth, preset }: P
   const [bodyWeight, setBodyWeight] = useState(last?.bodyWeight ? String(last.bodyWeight.value) : '');
   const [bodyUnit, setBodyUnit] = useState<'lb'|'kg'>(last?.bodyWeight?.unit ?? last?.unit ?? 'lb');
   const [readiness, setReadiness] = useState<'ready'|'lighter'>('ready');
-  const [equipment, setEquipment] = useState<string[]>(preset?.equipment ?? last?.equipment ?? []);
+  const gymGear = gym?.equipment.filter(id => equipmentChoices.some(([choice]) => choice === id)) ?? [];
+  const [equipment, setEquipment] = useState<string[]>(preset?.equipment ?? (gymGear.length ? gymGear : last?.equipment ?? []));
+  const [gearTouched, setGearTouched] = useState(!!preset?.equipment);
+  // The saved gym loads after the form opens: apply its equipment until the user changes it.
+  const gymKey = gymGear.join(',');
+  useEffect(() => { if (!gearTouched && gymKey) setEquipment(gymKey.split(',')); }, [gymKey, gearTouched]);
   const [restricted, setRestricted] = useState<string[]>(last?.restrictedIds ?? []);
   const [preview,setPreview]=useState<MoveSession|null>(null);
   const [error, setError] = useState('');
@@ -29,14 +34,15 @@ export function MoveSetup({ entries, onStart, onCancel, busy, youth, preset }: P
     try {
       const weight = bodyWeight === '' ? null : {value:Number(bodyWeight),unit:bodyUnit};
       if (weight && (!Number.isFinite(weight.value) || weight.value <= 0)) throw new Error('Check your optional body weight.');
-      const session = createSession({ routine, unit, experience, minutes, daysPerWeek:days, bodyWeight:weight, equipment, restrictedIds: restricted, readiness, history: entries, youth, preferredExercise:preset?.swap });
+      const session = createSession({ routine, unit, experience, minutes, daysPerWeek:days, bodyWeight:weight, equipment, restrictedIds: restricted, readiness, history: entries, youth, preferredExercise:preset?.swap, custom: preset?.custom });
       if (!session.plan.length) { setError('No movements fit these choices. Review your equipment and exclusions.'); return; }
       if(previewOnly)setPreview(session);
       else onStart(session);
     } catch (err) { setError(err instanceof Error ? err.message : 'Could not prepare this session.'); }
   }
   return <form className="mv-panel mv-flow" onSubmit={(event:FormEvent)=>{event.preventDefault();prepare(false);}} onChangeCapture={()=>setPreview(null)}>
-    <h2>Plan your session</h2>
+    <h2>{preset?.title ? preset.title : 'Plan your session'}</h2>
+    {!!preset?.custom?.length && <p className="mv-setup__coach">Built by GymBro: {preset.custom.map(item => exerciseCatalog[item.exerciseId]?.name).filter(Boolean).join(' · ')}. Exercises swap automatically for equipment you don't have.</p>}
     <fieldset><legend>Strength routine</legend><div className="mv-routines">
       {(['A','B'] as const).map(id => <label key={id} className="mv-routine">
         <input type="radio" name="routine" checked={routine === id} onChange={() => setRoutine(id)} />
@@ -57,8 +63,8 @@ export function MoveSetup({ entries, onStart, onCancel, busy, youth, preset }: P
       <label>Experience<select value={experience} onChange={e => setExperience(e.target.value as typeof experience)}><option value="new">Getting started</option><option value="regular">Training regularly</option></select></label>
       <label>Load units<select value={unit} onChange={e => setUnit(e.target.value as typeof unit)}><option value="lb">Pounds (lb)</option><option value="kg">Kilograms (kg)</option></select></label>
     </div>
-    <fieldset><legend>Equipment you have</legend><p>Leave unchecked for a bodyweight session.</p><div className="mv-chips">
-      {equipmentChoices.map(([key, label]) => <label className="mv-choice" key={key}><input type="checkbox" checked={equipment.includes(key)} onChange={() => setEquipment(toggle(equipment, key))}/>{label}</label>)}
+    <fieldset><legend>Equipment you have</legend><p>{gymGear.length && !gearTouched ? 'Using the equipment saved for ' + gym!.name + '.' : 'Leave unchecked for a bodyweight session.'}</p><div className="mv-chips">
+      {equipmentChoices.map(([key, label]) => <label className="mv-choice" key={key}><input type="checkbox" checked={equipment.includes(key)} onChange={() => { setGearTouched(true); setEquipment(toggle(equipment, key)); }}/>{label}</label>)}
     </div></fieldset>
     <details className="mv-details"><summary>Personal measurements (optional)</summary><div className="mv-fields">
       <label>Body weight<input type="number" min="0.1" step="any" inputMode="decimal" value={bodyWeight} onChange={e => setBodyWeight(e.target.value)} /></label>

@@ -28,7 +28,7 @@ const alternatives: Record<string, readonly string[]> = {
 export const alternativesForGymBro = (exercise: unknown): boolean =>
   typeof exercise === 'string' && Object.hasOwn(alternatives, exercise);
 
-const routines = {
+export const rewardRoutines = {
   A: ['leg-press', 'dumbbell-romanian-deadlift', 'dumbbell-bench-press', 'supported-dumbbell-row', 'dead-bug', 'forearm-plank'],
   B: ['goblet-squat-to-bench', 'glute-bridge', 'dumbbell-shoulder-press', 'lat-pulldown', 'reverse-crunch', 'side-plank'],
 };
@@ -39,7 +39,7 @@ const invalidPlan = () => new HttpsError('invalid-argument', 'Invalid MOVE worko
 
 export function normalizeRewardPlan(routine: unknown, plan: unknown): PlanEntry[] {
   if (routine !== 'A' && routine !== 'B') throw invalidPlan();
-  const slots = routines[routine];
+  const slots = rewardRoutines[routine];
   if (!Array.isArray(plan) || plan.length < 1 || plan.length > slots.length ||
       Reflect.ownKeys(plan).length !== plan.length + 1) throw invalidPlan();
 
@@ -86,3 +86,4 @@ export function validRewardAmount(exerciseId: string, amount: unknown): boolean 
   return Object.hasOwn(alternatives, exerciseId) && typeof amount === 'number' && Number.isInteger(amount) &&
     amount >= 1 && amount <= (timed.has(exerciseId) ? 600 : 100);
 }
+export { alternatives as rewardAlternatives };

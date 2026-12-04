@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { avoidTerms, cleanCoachRecipe, cleanCoachWorkout, wantsWebSearch, workoutGuide } from '../../../functions/src/_shared/coachAgent';
+import { normalizeRewardPlan } from '../../../functions/src/_shared/moveRewardPlan';
+import { coachPlan, createSession } from './moveWorkout';
+
+describe('GymBro coach workouts', () => {
+  it('keeps only exercises the equipment allows, in routine slot order, so rewards still validate', () => {
+    const workout = cleanCoachWorkout({ title: 'Push day', routine: 'A', minutes: 33, exercises: [
+      { exerciseId: 'leg-press', sets: 3, target: 10 },            // no leg press: dropped
+      { exerciseId: 'bodyweight-squat', sets: 5, target: 40 },     // clamped
+      { exerciseId: 'made-up-move', sets: 2, target: 8 },          // not in the catalog
+      { exerciseId: 'dumbbell-bench-press', sets: 2, target: 8, note: 'Slow down' },
+      { exerciseId: 'forearm-plank', sets: 2, target: 90 },
+    ] }, ['dumbbells', 'bench'])!;
+    expect(workout.minutes).toBe(30);
+    expect(workout.exercises.map(e => e.exerciseId)).toEqual(['bodyweight-squat', 'dumbbell-bench-press', 'forearm-plank']);
+    expect(workout.exercises[0]).toMatchObject({ sets: 3, target: 15 });
+    expect(workout.exercises[2].target).toBe(60);
+    expect(() => normalizeRewardPlan('A', workout.exercises.map(({ exerciseId, sets }) => ({ exerciseId, sets })))).not.toThrow();
+  });
+
+  it('returns null when nothing fits and lists only allowed moves to the model', () => {
+    expect(cleanCoachWorkout({ routine: 'B', exercises: [{ exerciseId: 'lat-pulldown', sets: 2, target: 8 }] }, [])).toBeNull();
+    const guide = workoutGuide([]);
+    expect(guide).not.toContain('lat-pulldown (');
+    expect(guide).toContain('bodyweight-squat (');
+  });
+
+  it('starts a session from a coach workout and swaps moves the user cannot do', () => {
+    const custom = [{ exerciseId: 'dumbbell-bench-press', sets: 3, target: 10, note: 'Elbows tucked' }, { exerciseId: 'dead-bug', sets: 2, target: 8 }];
+    const session = createSession({ routine: 'A', readiness: 'ready', minutes: 30, experience: 'new', unit: 'lb', equipment: [], custom, now: 1 });
+    expect(session.plan.map(p => p.exerciseId)).toEqual(['wall-push-up', 'dead-bug']);
+    expect(session.plan[1]).toMatchObject({ sets: 2, target: 8 });
+    expect(() => normalizeRewardPlan('A', session.plan.map(({ exerciseId, sets }) => ({ exerciseId, sets })))).not.toThrow();
+  });
+
+  it('keeps the coach sets and cue when the move fits, and falls back to the standard routine when none fit', () => {
+    const plan = coachPlan([{ exerciseId: 'dumbbell-shoulder-press', sets: 3, target: 10, note: 'Ribs down' }], 'B', ['dumbbells'], []);
+    expect(plan).toEqual([expect.objectContaining({ exerciseId: 'dumbbell-shoulder-press', sets: 3, target: 10, suggestion: 'Ribs down' })]);
+    const fallback = createSession({ routine: 'B', readiness: 'ready', minutes: 30, experience: 'new', unit: 'lb', equipment: [], custom: [{ exerciseId: 'nope', sets: 1, target: 8 }], now: 1 });
+    expect(fallback.plan.length).toBeGreaterThan(1);
+  });
+});
+
+describe('GymBro coach recipes', () => {
+  it('drops a recipe that uses an allergy or excluded ingredient', () => {
+    const avoid = avoidTerms('Peanuts, shellfish', ['oats']);
+    const recipe = { name: 'Protein oats', minutes: 10, servings: 1, ingredients: [{ item: 'Rolled oats', amount: '50 g' }], steps: ['Cook the oats.'] };
+    expect(cleanCoachRecipe(recipe, avoid)).toEqual({ recipe: null, blocked: true });
+    const ok = cleanCoachRecipe({ ...recipe, name: 'Egg wrap', ingredients: [{ item: 'Eggs', amount: '2' }], steps: ['Scramble.'] }, avoid);
+    expect(ok.recipe).toMatchObject({ name: 'Egg wrap', servings: 1 });
+  });
+
+  it('searches the web only for questions that need fresh facts', () => {
+    expect(wantsWebSearch('Can you look up the best protein powder brands?')).toBe(true);
+    expect(wantsWebSearch('Build me a 30 minute workout')).toBe(false);
+  });
+});

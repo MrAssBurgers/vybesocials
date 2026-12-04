@@ -82,6 +82,16 @@ export function getCachedProfile(profileId: string): CachedProfile | null {
   return null;
 }
 
+/** A recently seen profile by handle (feed authors, comments), used only as a loading preview. */
+export function getCachedProfileByUsername(username: string): CachedProfile | null {
+  const wanted = username.trim().replace(/^@+/, '').toLowerCase();
+  if (!wanted) return null;
+  for (const [id, cached] of profileCache) {
+    if (cached.username?.toLowerCase() === wanted && Date.now() - (cacheTimestamps.get(id) || 0) < CACHE_TTL) return cached;
+  }
+  return null;
+}
+
 /**
  * Set a profile in cache
  */
@@ -150,6 +160,16 @@ export function setCachedProfiles(profiles: CachedProfile[]): void {
     profileCache.set(profile.id, profile);
     cacheTimestamps.set(profile.id, now);
   });
+}
+
+/** Remembers public author details seen in feeds so their profile paints at once. Keeps any richer cached fields. */
+export function rememberProfilePreviews(previews: Array<Pick<CachedProfile, 'id' | 'username' | 'display_name' | 'avatar_url'>>): void {
+  const now = Date.now();
+  for (const preview of previews) {
+    if (!preview.id || !preview.username) continue;
+    profileCache.set(preview.id, { ...profileCache.get(preview.id), ...preview });
+    cacheTimestamps.set(preview.id, now);
+  }
 }
 
 /**

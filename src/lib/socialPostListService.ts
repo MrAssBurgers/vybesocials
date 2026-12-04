@@ -1,12 +1,12 @@
 import { z } from 'zod';
 import { invokeFunction } from '@/lib/firebase/functionsService';
-import { socialPostSchema, socialPostToPost } from './socialFeedService';
+import { admitSocialPosts, socialPostToPost } from './socialFeedService';
 import { readCommentCounts } from './commentService';
 const id = z.string().min(1).max(128).refine(value => !value.includes('/'));
 const documentId = z.string().min(1).max(1500).refine(value => !value.includes('/') && new TextEncoder().encode(value).byteLength <= 1500);
 const cursor = z.string().regex(/^[a-f0-9]{48}$/);
 const selection = z.object({ scope: z.enum(['profile', 'saved', 'sound', 'filter', 'search', 'tagged', 'recent']), targetId: id.nullable(), search: z.string().min(2).max(100).nullable(), since: z.string().datetime().nullable(), contentType: z.enum(['post', 'short', 'video']).nullable() }).strict();
-const page = z.object({ ownerUid: id, viewerProfileId: id, selection, posts: z.array(socialPostSchema).max(23), unavailableSavedPostIds: z.array(documentId).max(20), nextCursor: cursor.nullable() }).strict();
+const page = z.object({ ownerUid: id, viewerProfileId: id, selection, posts: z.array(z.unknown()).max(23), unavailableSavedPostIds: z.array(documentId).max(20), nextCursor: cursor.nullable() }).strict();
 export type SocialPostSelection = { scope: z.infer<typeof selection>['scope']; targetId?: string; search?: string; since?: string; contentType?: 'post' | 'short' | 'video' };
 export type SocialPostListInput = SocialPostSelection & { expectedOwnerUid: string; expectedProfileId: string; cursor?: string };
 export async function readSocialPostList(input: SocialPostListInput, guard: () => void, includeCommentCounts = true) {
@@ -18,13 +18,12 @@ export async function readSocialPostList(input: SocialPostListInput, guard: () =
   const data = parsed.data;
   if (data.ownerUid !== input.expectedOwnerUid || data.viewerProfileId !== input.expectedProfileId
     || Object.entries(data.selection).some(([key, value]) => value !== (input[key as keyof SocialPostListInput] ?? null))
-    || (input.cursor && input.cursor === data.nextCursor) || new Set(data.posts.map(row => row.id)).size !== data.posts.length
+    || (input.cursor && input.cursor === data.nextCursor)
     || (input.scope !== 'saved' && data.unavailableSavedPostIds.length > 0)
-    || new Set(data.unavailableSavedPostIds).size !== data.unavailableSavedPostIds.length
-    || data.posts.some(row => data.unavailableSavedPostIds.includes(row.id) || (input.contentType && row.type !== input.contentType)
-      || (row.needsOwnerConfirmation && row.author.id !== input.expectedProfileId)
-      || (!row.mediaUrl && (row.type !== 'post' || !row.caption.trim())))) throw new Error('Post access could not be verified. Retry.');
-  let posts = data.posts.map(socialPostToPost);
+    || new Set(data.unavailableSavedPostIds).size !== data.unavailableSavedPostIds.length) throw new Error('Post access could not be verified. Retry.');
+  // One malformed post is skipped (never shown) instead of failing the whole grid.
+  const admitted = admitSocialPosts(data.posts, input.expectedProfileId, input.contentType).filter(row => !data.unavailableSavedPostIds.includes(row.id));
+  let posts = admitted.map(socialPostToPost);
   if (includeCommentCounts && posts.length) {
     // Preserve the existing batch count authority. Long historical document IDs
     // remain readable; the older comment API currently accepts IDs up to128.

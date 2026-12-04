@@ -1,3 +1,28 @@
+## December 3, 2026 - Local (not published): Explore fix, translated comments, instant profiles, GymBro agent
+
+Changes
+- Explore/Home "Unable to load": one malformed post failed the whole page's check. `admitSocialPosts` (`src/lib/socialFeedService.ts`, also used by `socialPostListService.ts`) now drops bad or duplicate posts and keeps the rest. Envelope mismatches (owner, profile, feed, cursor) still reject.
+- Comments auto-translate like captions (`CommentThread.tsx`, `useCaptionTranslation` + `TranslationToggle`). Your own comments are never sent.
+- Profiles: the identity and stats queries are kept 5 minutes per account session and repaint at once on reopen (`useProfile.ts`). Feed authors are remembered (`rememberProfilePreviews`), so a profile opened from the feed shows its photo and name immediately while the rest loads (`Profile.tsx`).
+- Gym equipment: workouts now default to the equipment saved for your gym (`Workout.tsx` loads the gym profile, `MoveSetup` uses it until you change it).
+- GymBro is an agent (`functions/src/gymBroCoach.ts`, `functions/src/_shared/coachAgent.ts`): questions that need facts ("look up", prices, studies, brands, my gym…) go through OpenAI web search first, with links shown. It returns a workout card (catalog exercises only, filtered to confirmed equipment, kept in routine slot order so rewards still validate) you can Start or Save to My plan, and a recipe card you can save (dropped whole if it names an allergy or excluded ingredient). Callable timeout 60 s -> 90 s. `createSession({custom})`/`coachPlan` build the session and swap moves you can't do. "My plan" can start a saved coach workout. Footer now says OpenAI (Gemini backup).
+
+Checks
+- Lint, app and functions typechecks, functions build, app build, full tests (589 files passed, 1 skipped). New tests: `coachAgent.test.ts`, `CoachCards.test.tsx`, feed admit/duplicate tests.
+- Not verified signed in: a coach reply with web search, workout Start/Save, recipe save, a translated comment, Explore on a real account.
+
+On publish
+- Deploy `functions:gymBroCoach` only. Everything else is client.
+- Commit 4b7a69e5 (WORKLOG) goes out with it.
+
+Open decision
+- Comments and feeds are still slow on the first open after idle (cold start, ~3 s on the preflight). `minInstances: 1` on `readPostComments` and `readSocialFeed` removes it but costs money every month.
+
+Next three tasks
+1. Publish, then check a signed-in coach chat ("build me a 30-minute workout", "look up…"), recipe save and a translated comment on a phone.
+2. Decide on `minInstances` for the comment/feed readers.
+3. Add more catalog exercises for barbell, cable and kettlebell gyms so equipment beyond the four app gear types changes the workout.
+
 ## December 3, 2026 - Published 6f040e94: Fitness requests were all refused by App Check
 
 Cause

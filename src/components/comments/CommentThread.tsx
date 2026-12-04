@@ -1,4 +1,6 @@
 import { memo, useState } from 'react';
+import { useCaptionTranslation } from '@/hooks/useCaptionTranslation';
+import { TranslationToggle } from '@/components/posts/TranslationToggle';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Heart, MessageCircle, MoreHorizontal, Trash2, Flag, ChevronDown, ChevronUp, EyeOff, Eye } from 'lucide-react';
@@ -65,6 +67,8 @@ export const CommentThread = memo(function CommentThread({
   
   const signedAvatarUrl = useSignedUrl(comment.user.avatar_url);
   const isOwn = profile?.id === comment.user.id;
+  // Other people's comments show in your app language, with "See original".
+  const translation = useCaptionTranslation(isOwn ? null : comment.text);
   const hasReplies = comment.replies && comment.replies.length > 0;
   const isGif = comment.image_url?.includes('giphy.com') || comment.image_url?.includes('tenor.com');
   const maxDepth = 2;
@@ -137,9 +141,10 @@ export const CommentThread = memo(function CommentThread({
               {comment.user.username}
             </Link>
             <span className="text-[14px] text-foreground/90 leading-snug break-words">
-              {renderTextWithMentions(comment.text)}
+              {renderTextWithMentions(translation.translated ? translation.text : comment.text)}
             </span>
           </div>
+          {!isBlurred && <TranslationToggle state={translation} className="mt-0.5 min-h-[24px] text-[11px]" />}
 
           {/* Blur overlay with reveal button */}
           {isBlurred && (

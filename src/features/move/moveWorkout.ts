@@ -181,7 +181,11 @@ export interface CreateMoveSessionOptions {
   history?: MoveSession[];
   id?: string;
   now?: number;
+  /** A coach-built workout: catalog exercises in routine slot order, with sets and targets. */
+  custom?: MoveCustomExercise[];
 }
+
+export interface MoveCustomExercise { exerciseId: string; sets: number; target: number; note?: string }
 
 const allEquipment = ['dumbbells', 'bench', 'leg-press', 'lat-pulldown'];
 const knownExercise = (id: string) => Object.prototype.hasOwnProperty.call(exerciseCatalog, id);
@@ -239,6 +243,36 @@ function applyHistory(entry: MovePlanEntry, sessions: MoveSession[], unit: MoveU
   return { ...entry, suggestedLoad: load, target, suggestion };
 }
 
+/**
+ * Turns a coach workout into plan entries. Each exercise keeps its routine slot (so rewards
+ * still validate), swaps to an allowed alternative for that slot when equipment is missing,
+ * and keeps sets and targets inside safe bounds.
+ */
+export function coachPlan(items: MoveCustomExercise[], routine: MoveRoutine, equipment: string[], restricted: string[], lighter = false): MovePlanEntry[] {
+  const slots = moveRoutines[routine];
+  const plan: MovePlanEntry[] = [];
+  let nextSlot = 0;
+  for (const item of items.slice(0, slots.length)) {
+    if (!knownExercise(item.exerciseId)) continue;
+    let slot = nextSlot;
+    while (slot < slots.length && slots[slot] !== item.exerciseId && !exerciseCatalog[slots[slot]].alternatives.includes(item.exerciseId)) slot++;
+    if (slot === slots.length) continue;
+    nextSlot = slot + 1;
+    const slotId = slots[slot];
+    const choices = [item.exerciseId, slotId, ...exerciseCatalog[slotId].alternatives];
+    const id = choices.find(candidate => allowed(candidate, equipment, restricted) && !plan.some(entry => entry.exerciseId === candidate));
+    if (!id) continue;
+    const ex = exerciseCatalog[id];
+    const sets = Math.min(lighter ? 1 : 3, Math.max(1, Math.round(item.sets) || 1));
+    const [min, max] = ex.measure === 'seconds' ? [10, 60] : [4, 15];
+    const asked = id === item.exerciseId && Number.isFinite(item.target) ? Math.round(item.target) : ex.target;
+    const target = Math.min(max, Math.max(min, lighter ? Math.min(asked, ex.target) : asked));
+    const note = typeof item.note === 'string' ? item.note.trim().slice(0, 160) : '';
+    plan.push({ ...planEntry(id, sets, false), target, suggestion: note || (ex.usesLoad ? practiceCue : bodyweightCue) });
+  }
+  return plan;
+}
+
 export function createSession(options: CreateMoveSessionOptions): MoveSession {
   if (!boundedInt(options.minutes, 1, 600)) throw new RangeError('Choose a session length between 1 and 600 minutes.');
   if (options.daysPerWeek !== undefined && !boundedInt(options.daysPerWeek, 1, 3)) throw new RangeError('Choose 1–3 strength days per week.');
@@ -254,9 +288,13 @@ export function createSession(options: CreateMoveSessionOptions): MoveSession {
   const short = options.minutes < 30;
   const sets = short || lighter ? 1 : options.youth === false && options.experience === 'regular' && options.minutes >= 45 ? 3 : 2;
   const base = moveRoutines[options.routine];
-  // Short sessions keep a lower-body, upper-body and core movement, with full rest.
-  const exerciseIds = short ? [base[0], base[2], base[4]] : base;
   const plan: MovePlanEntry[] = [];
+  const coach = options.custom?.length ? coachPlan(options.custom, options.routine, equipment, restrictedIds, lighter) : [];
+  // If nothing from the coach fits this equipment, fall back to the standard routine.
+  const custom = coach.length ? coach : null;
+  if (custom) plan.push(...custom);
+  // Short sessions keep a lower-body, upper-body and core movement, with full rest.
+  const exerciseIds = custom ? [] : short ? [base[0], base[2], base[4]] : base;
   for (const baseId of exerciseIds) {
     const choices=[baseId, ...exerciseCatalog[baseId].alternatives];
     if(options.preferredExercise && choices.includes(options.preferredExercise))choices.unshift(options.preferredExercise);

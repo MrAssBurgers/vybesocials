@@ -1,3 +1,4 @@
+import { rememberProfilePreviews } from './profileCache';
 import { validLocalArea, type LocalArea } from './localArea';
 import { z } from 'zod';
 import { invokeFunction } from '@/lib/firebase/functionsService';
@@ -21,7 +22,28 @@ export const socialPostSchema = z.object({
   author: z.object({ id, username: z.string().min(1).max(100).refine(value => !!value.trim()), displayName: z.string().max(200).nullable(), avatarUrl: url.nullable() }).strict(),
   ownerPrivate: z.literal(true).optional(),
 }).strict();
-const page = z.object({ ownerUid: id, viewerProfileId: id, contentType: type.nullable(), feed, area: z.custom<LocalArea>(validLocalArea).optional(), posts: z.array(socialPostSchema).max(20), nextCursor: cursor.nullable() }).strict();
+const page = z.object({ ownerUid: id, viewerProfileId: id, contentType: type.nullable(), feed, area: z.custom<LocalArea>(validLocalArea).optional(), posts: z.array(z.unknown()).max(20), nextCursor: cursor.nullable() }).strict();
+
+/**
+ * Each post is still checked strictly, but one malformed or undisplayable post is
+ * dropped instead of failing the whole page (that showed "Unable to load Explore").
+ * Dropped posts are never shown; account and selection checks still fail the page.
+ */
+export function admitSocialPosts(rows: unknown[], expectedProfileId: string, contentType?: string | null) {
+  const kept: z.infer<typeof socialPostSchema>[] = [], seen = new Set<string>();
+  let dropped = 0;
+  for (const row of rows) {
+    const parsed = socialPostSchema.safeParse(row);
+    const post = parsed.success ? parsed.data : null;
+    if (!post || seen.has(post.id) || (contentType && post.type !== contentType)
+      || (post.needsOwnerConfirmation && post.author.id !== expectedProfileId)
+      || (!post.mediaUrl && (post.type !== 'post' || !post.caption.trim()))) { dropped++; continue; }
+    seen.add(post.id); kept.push(post);
+  }
+  if (dropped) console.warn('[feed] skipped posts that failed verification', dropped);
+  rememberProfilePreviews(kept.map(post => ({ id: post.author.id, username: post.author.username, display_name: post.author.displayName, avatar_url: post.author.avatarUrl })));
+  return kept;
+}
 export type SocialFeedInput = { expectedOwnerUid: string; expectedProfileId: string; contentType?: z.infer<typeof type>; cursor?: string; feed?: z.infer<typeof feed>; area?: LocalArea };
 export type SocialFeedPage = { posts: Post[]; nextCursor: string | null; leaseUntil: number };
 
@@ -67,13 +89,11 @@ export async function readSocialFeed(input: SocialFeedInput, guard: () => void):
   if (result.ownerUid !== input.expectedOwnerUid || result.viewerProfileId !== input.expectedProfileId
     || result.contentType !== (input.contentType ?? null) || result.feed !== (input.feed ?? 'discover') || (input.cursor && result.nextCursor === input.cursor)
     || (input.feed === 'local' ? !validLocalArea(input.area) || !result.area || result.area.lat !== input.area.lat || result.area.lng !== input.area.lng : result.area !== undefined)
-    || new Set(result.posts.map(row => row.id)).size !== result.posts.length
-    || result.posts.some(row => (input.contentType && row.type !== input.contentType)
-      || (row.needsOwnerConfirmation && row.author.id !== input.expectedProfileId)
-      || (!row.mediaUrl && (row.type !== 'post' || !row.caption.trim())))) {
+    ) {
     throw new Error('Your feed access could not be verified. Refresh and retry.');
   }
-  return { nextCursor: result.nextCursor, leaseUntil: started + 30000, posts: result.posts.map(socialPostToPost) };
+  const posts = admitSocialPosts(result.posts, input.expectedProfileId, input.contentType);
+  return { nextCursor: result.nextCursor, leaseUntil: started + 30000, posts: posts.map(socialPostToPost) };
 }
 
 export function socialPostToPost(row: z.infer<typeof socialPostSchema>): Post {

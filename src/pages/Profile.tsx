@@ -8,6 +8,7 @@ import { VideoThumbnail } from '@/components/ui/VideoThumbnail';
 import { useSignedUrl } from '@/hooks/useSignedUrl';
 import { cn } from '@/lib/utils';
 import { useProfileByUsername, useUpdateAvatar } from '@/hooks/useProfile';
+import { getCachedProfile, getCachedProfileByUsername } from '@/lib/profileCache';
 import { usePosts } from '@/hooks/usePosts';
 import { useSavedPosts } from '@/hooks/useSavedPosts';
 import { useAuth } from '@/lib/auth';
@@ -192,11 +193,17 @@ export default function ProfilePage() {
   }));
 
   const waitingForViewer = !!user && !currentProfile;
+  const preview = (linkedProfileId ? getCachedProfile(linkedProfileId) : null) ?? (resolvedUsername ? getCachedProfileByUsername(resolvedUsername) : null);
   if ((!authReady || waitingForViewer || (profilePending && !!resolvedUsername)) && !profile) {
     return (
       <AppLayout>
         <div className="max-w-lg mx-auto px-4 py-6 space-y-4">
-          <Skeleton className="h-44 w-full rounded-3xl" />
+          {/* A profile seen in the feed paints its photo and name at once while the rest loads. */}
+          {preview ? <div className="flex flex-col items-center gap-2 rounded-3xl bg-muted/40 px-4 py-6 text-center" aria-busy="true">
+            {preview.avatar_url ? <img src={preview.avatar_url} alt="" className="h-24 w-24 rounded-full object-cover" /> : <div className="grid h-24 w-24 place-items-center rounded-full bg-primary/15 text-3xl font-bold text-primary">{(preview.display_name || preview.username).slice(0, 1).toUpperCase()}</div>}
+            <p className="text-lg font-bold leading-tight">{preview.display_name || preview.username}</p>
+            <p className="text-sm text-muted-foreground">@{preview.username}</p>
+          </div> : <Skeleton className="h-44 w-full rounded-3xl" />}
           <Skeleton className="h-20 w-full rounded-2xl" />
           <Skeleton className="h-32 w-full rounded-2xl" />
         </div>

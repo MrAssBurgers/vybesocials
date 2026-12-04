@@ -1,20 +1,23 @@
 import {useEffect,useRef,useState} from 'react';
-import {Bot,Dumbbell,ImagePlus,Play,SendHorizontal,TrendingUp,X} from 'lucide-react';
+import {Bot,ImagePlus,SendHorizontal,TrendingUp,X} from 'lucide-react';
 import {loadGymProfile,type GymProfile} from './moveGym';
 import {Button} from '@/components/ui/button';
 import {getDocument,setDocument} from '@/lib/firebase/firestoreDb';
 import {moveCall,type MoveOwner,type MoveSettings} from './moveService';
 import {groceryList,mealChoices,meals,allergyReviewedMeals,adaptMeal,ingredientOptions,groceryCost} from './moveMeals';
 import type {BuddyPlan} from './GymBro';
+import type {MoveCustomExercise} from './moveWorkout';
+import {CoachRecipeCard,CoachSources,CoachWorkoutCard,cleanSavedRecipes,type CoachRecipe,type CoachSource,type CoachWorkout} from './CoachCards';
 
 const gearNames:Record<string,string>={bench:'Bench',dumbbells:'Dumbbells','leg-press':'Leg press','lat-pulldown':'Lat pulldown'};
 type Source = {uri:string;title:string};
 type Preferences = {gym:string;branch:string;equipment:string[];excluded:string[];appliance:string;servings:number;favorites:string[];research:string;sources:Source[];checkedAt:number;notes:string;budget:string;skill:string;foodNotes:string;menu:string[];allergies?:string;approved?:string[];swaps?:Record<string,string>;pantry?:string[];prices?:Record<string,number>;mealCount?:number};
 const empty:Preferences={gym:'',branch:'',equipment:[],excluded:[],appliance:'Any',servings:2,favorites:[],research:'',sources:[],checkedAt:0,notes:'',budget:'',skill:'Beginner',foodNotes:'',menu:[]};
-type Message = {role:'user'|'assistant';content:string;image?:string};
-const quickPrompts:[string,string][]=[['📸','What can I do with this machine? 📸'],['⚡','Build me a 30-minute workout'],['🧱','How do I train for abs?'],['🍳','High-protein breakfast ideas'],['😮‍💨','I am sore today. What should I do?']];
+type Message = {role:'user'|'assistant';content:string;image?:string;workout?:CoachWorkout|null;recipe?:CoachRecipe|null;sources?:CoachSource[]};
+type CoachReply = {reply:string;plan:BuddyPlan|null;mealIds:string[];workout?:CoachWorkout|null;recipe?:CoachRecipe|null;sources?:CoachSource[]};
+const quickPrompts:[string,string][]=[['⚡','Build me a 30-minute workout for my gym'],['🍳','Give me a high-protein breakfast recipe'],['📸','What can I do with this machine? 📸'],['🔎','Look up the best beginner tips for building muscle'],['😮‍💨','I am sore today. What should I do?']];
 const ingredientNames=[...new Set(meals.flatMap(m=>m.ingredients.map(i=>i.name)))].sort();
-export function MoveCoach({owner,style,progress,onPlan}:{owner:MoveOwner;style:MoveSettings['style'];progress:{finished:number;sets:number;cardioMinutes:number};onPlan:(plan:BuddyPlan,equipment:string[])=>void}) {
+export function MoveCoach({owner,style,progress,onPlan}:{owner:MoveOwner;style:MoveSettings['style'];progress:{finished:number;sets:number;cardioMinutes:number};onPlan:(plan:BuddyPlan&{custom?:MoveCustomExercise[];title?:string},equipment:string[])=>void}) {
   const path='profiles/'+owner.profileId+'/move_preferences';
   const [prefs,setPrefs]=useState<Preferences>(empty);
   const [ready,setReady]=useState(false);
@@ -24,7 +27,8 @@ export function MoveCoach({owner,style,progress,onPlan}:{owner:MoveOwner;style:M
   const [messages,setMessages]=useState<Message[]>([]);
   const [input,setInput]=useState('');
   const [image,setImage]=useState<string|null>(null);
-  const [suggestion,setSuggestion]=useState<BuddyPlan|null>(null);
+  const [savedKeys,setSavedKeys]=useState<string[]>([]);
+  const [recipes,setRecipes]=useState<CoachRecipe[]>([]);
   const [minutes,setMinutes]=useState(30);
   const [gym,setGym]=useState<GymProfile|null>(null);
   const [suggestedMeals,setSuggestedMeals]=useState<string[]>([]);
@@ -37,6 +41,7 @@ export function MoveCoach({owner,style,progress,onPlan}:{owner:MoveOwner;style:M
     getDocument<Preferences>(path,'coach').then(row=>{if(live){setPrefs({...empty,...row});setReady(true);}})
       .catch(()=>{if(live){setReady(true);setNotice('Could not load your private preferences.');}});
     void loadGymProfile(owner).then(g=>{if(live)setGym(g);});
+    getDocument(path,'recipes').then(row=>{if(live)setRecipes(cleanSavedRecipes(row));}).catch(()=>{/* Saved recipes are optional. */});
     return ()=>{live=false;};
   },[path,reload,owner.uid,owner.profileId]);
   useEffect(()=>{const list=listRef.current;if(list)list.scrollTop=list.scrollHeight;},[messages,busy]);
@@ -62,13 +67,24 @@ export function MoveCoach({owner,style,progress,onPlan}:{owner:MoveOwner;style:M
     if(!content||busy)return;
     const mine:Message={role:'user',content,...(image?{image}:{})};
     const next=[...messages,mine].slice(-10);
-    setMessages(next);setInput('');setBusy(true);setNotice('');setSuggestion(null);
+    setMessages(next);setInput('');setBusy(true);setNotice('');
     const photo=image;setImage(null);
-    try{const r=await moveCall<{reply:string;plan:BuddyPlan|null;mealIds:string[]}>('gymBroCoach',owner,{action:'chat',messages:next.map(m=>({role:m.role,content:m.content})),...(photo?{image:photo}:{}),
+    try{const r=await moveCall<CoachReply>('gymBroCoach',owner,{action:'chat',messages:next.map(m=>({role:m.role,content:(m.content+(m.workout?' [Workout card: '+m.workout.title+']':'')+(m.recipe?' [Recipe card: '+m.recipe.name+']':'')).slice(0,1500)})),...(photo?{image:photo}:{}),
         preferences:{equipment:gym?.equipment??prefs.equipment,gym:gym?.name,style,notes:prefs.notes,...(includeProgress?{progress}:{}),allergies:prefs.allergies??'',excludedIngredients:prefs.excluded,foodPreferences:prefs.foodNotes,budget:prefs.budget,skill:prefs.skill,servings:prefs.servings,eligibleMeals:options.map(m=>m.id)}});
-      setMessages([...next,{role:'assistant',content:r.reply}]);setSuggestion(r.plan);setSuggestedMeals(r.mealIds??[]);}
+      setMessages([...next,{role:'assistant',content:r.reply,workout:r.workout??null,recipe:r.recipe??null,sources:r.sources??[]}]);setSuggestedMeals(r.mealIds??[]);}
     catch(error){setMessages(messages);setInput(content);setImage(photo);setNotice(error instanceof Error&&error.message&&!/internal/i.test(error.message)?error.message:'GymBro could not answer. Your message is ready to resend.');}
     finally{setBusy(false);}
+  }
+  const startWorkout=(w:CoachWorkout)=>onPlan({routine:w.routine,minutes:w.minutes,title:w.title,custom:w.exercises},appGear);
+  async function saveWorkout(w:CoachWorkout,key:string){
+    setBusy(true);
+    try{await setDocument(path,'saved-plan',{routine:w.routine,minutes:w.minutes,title:w.title,custom:w.exercises,version:2},false);setSavedKeys(k=>[...k,key]);setNotice('Saved to My plan.');}
+    catch{setNotice('Could not save your workout. Try again.');}finally{setBusy(false);}
+  }
+  async function storeRecipes(list:CoachRecipe[],key?:string){
+    setBusy(true);
+    try{await setDocument(path,'recipes',{items:list.slice(0,30)},false);setRecipes(list.slice(0,30));if(key)setSavedKeys(k=>[...k,key]);setNotice(key?'Recipe saved. Find it under Saved recipes.':'Recipe removed.');}
+    catch{setNotice('Could not update your recipes. Try again.');}finally{setBusy(false);}
   }
   const appGear=(gym?.equipment??prefs.equipment).filter(id=>id in gearNames);
   const options=allergyReviewedMeals(mealChoices([],prefs.appliance,minutes).map(m=>adaptMeal(m,prefs.swaps??{}))
@@ -86,12 +102,12 @@ export function MoveCoach({owner,style,progress,onPlan}:{owner:MoveOwner;style:M
     <ol className="mv-chat__list" ref={listRef} aria-live="polite">
       {messages.length===0&&<li className="mv-chat__hello"><span aria-hidden>👋</span><b>Hey, I'm your GymBro.</b><p>Ask me anything about training or food, or send a photo of a machine, your setup or your meal.</p>
         <div className="mv-chat__prompts">{quickPrompts.map(([emoji,text])=><button type="button" key={text} onClick={()=>text.includes('📸')?fileRef.current?.click():void send(text)}><span aria-hidden>{emoji}</span>{text.replace(' 📸','')}</button>)}</div></li>}
-      {messages.map((m,i)=><li key={i} data-speaker={m.role}>{m.image&&<img src={m.image} alt="Photo you sent"/>}{m.content.split(/\n{2,}/).map((para,j)=><p key={j}>{para}</p>)}</li>)}
+      {messages.map((m,i)=><li key={i} data-speaker={m.role} className={m.workout||m.recipe?'mv-chat__rich':undefined}>{m.image&&<img src={m.image} alt="Photo you sent"/>}{m.content.split(/\n{2,}/).map((para,j)=><p key={j}>{para}</p>)}
+        {m.workout&&<CoachWorkoutCard workout={m.workout} busy={busy} saved={savedKeys.includes('w'+i)} onStart={()=>startWorkout(m.workout!)} onSave={()=>void saveWorkout(m.workout!,'w'+i)}/>}
+        {m.recipe&&<CoachRecipeCard recipe={m.recipe} busy={busy} allergies={!!prefs.allergies?.trim()||prefs.excluded.length>0} saved={savedKeys.includes('r'+i)} onSave={()=>void storeRecipes([m.recipe!,...recipes.filter(r=>r.name!==m.recipe!.name)],'r'+i)}/>}
+        {!!m.sources?.length&&<CoachSources sources={m.sources}/>}</li>)}
       {busy&&<li data-speaker="assistant" className="mv-chat__typing" aria-label="GymBro is typing"><i/><i/><i/></li>}
     </ol>
-    {suggestion&&<div className="mv-chat__plan"><Dumbbell aria-hidden/><div><b>Workout {suggestion.routine} · {suggestion.minutes} min</b><small>Adapted to your equipment</small></div>
-      <Button size="sm" onClick={()=>onPlan(suggestion,appGear)}><Play aria-hidden/>Start</Button>
-      <Button size="sm" variant="outline" disabled={busy} onClick={async()=>{setBusy(true);try{await setDocument(path,'saved-plan',{...suggestion,version:1},false);setNotice('Saved to My plan.');}catch{setNotice('Could not save your workout. Try again.');}finally{setBusy(false);}}}>Save</Button></div>}
     {suggestedMeals.length>0&&<Button variant="outline" onClick={()=>{field('menu',options.filter(o=>suggestedMeals.includes(o.id)).map(o=>o.id));setMealOpen(true);}}>Review suggested meal plan</Button>}
     {image&&<div className="mv-chat__attach"><img src={image} alt="Photo to send"/><button type="button" aria-label="Remove photo" onClick={()=>setImage(null)}><X aria-hidden/></button></div>}
     <form className="mv-chat__composer" onSubmit={e=>{e.preventDefault();void send();}}>
@@ -103,9 +119,11 @@ export function MoveCoach({owner,style,progress,onPlan}:{owner:MoveOwner;style:M
       <button type="submit" className="mv-chat__send" aria-label="Send" disabled={busy||(!input.trim()&&!image)}><SendHorizontal aria-hidden/></button>
     </form>
     {notice&&<p role="status" className="mv-chat__notice">{notice}</p>}
-    <p className="mv-chat__fine">AI coaching, not medical advice. Photos are sent to Google Gemini to answer and are not saved by VYBE.</p>
+    <p className="mv-chat__fine">AI coaching, not medical advice. Messages and photos are sent to OpenAI (Google Gemini as a backup) to answer, and photos are not saved by VYBE. Web lookups use only your conversation.</p>
   </section>
   <section className="mv-panel mv-flow">
+    {recipes.length>0&&<details className="mv-details" open><summary>📖 Saved recipes · {recipes.length}</summary><div className="mv-flow">
+      {recipes.map(r=><CoachRecipeCard key={r.name} recipe={r} busy={busy} allergies={!!prefs.allergies?.trim()||prefs.excluded.length>0} onRemove={()=>void storeRecipes(recipes.filter(x=>x.name!==r.name))}/>)}</div></details>}
     <details className="mv-details" open={mealOpen} onToggle={e=>setMealOpen(e.currentTarget.open)}><summary>🥗 Meal prep and groceries</summary><div className="mv-flow">
       <p>Check every ingredient against your allergies and the package label, including cross-contact warnings.</p>
       <div className="mv-fields"><label>Budget for this batch<input maxLength={50} value={prefs.budget} placeholder="e.g. $25 total" onChange={e=>field('budget',e.target.value)}/></label>

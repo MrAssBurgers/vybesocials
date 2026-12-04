@@ -8,12 +8,12 @@ export const MOVE_AI_SECRETS = ['MOVE_OPENAI_API_KEY', 'GEMINI_API_KEY'];
 const moveKey = () => process.env.MOVE_OPENAI_API_KEY?.trim() || '';
 
 /** Chat (optionally with one image) on OpenAI, falling back to Gemini when OpenAI is missing or fails. */
-export async function coachCompletion(opts: { messages: ChatMessage[]; maxTokens: number; json?: boolean }): Promise<{ content: string; provider: 'openai' | 'gemini' }> {
+export async function coachCompletion(opts: { messages: ChatMessage[]; maxTokens: number; json?: boolean; timeoutMs?: number }): Promise<{ content: string; provider: 'openai' | 'gemini' }> {
   const key = moveKey();
   if (key) {
     try {
       const res = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST', signal: AbortSignal.timeout(40000),
+        method: 'POST', signal: AbortSignal.timeout(opts.timeoutMs ?? 40000),
         headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model: MOVE_OPENAI_MODEL, messages: opts.messages, reasoning_effort: 'low',
@@ -39,12 +39,12 @@ export async function coachCompletion(opts: { messages: ChatMessage[]; maxTokens
 export type WebSource = { uri: string; title: string };
 
 /** OpenAI web search. Returns null when unavailable so the caller can fall back to Gemini search. */
-export async function openAiWebSearch(instructions: string, input: string): Promise<{ text: string; sources: WebSource[] } | null> {
+export async function openAiWebSearch(instructions: string, input: string, timeoutMs = 45000): Promise<{ text: string; sources: WebSource[] } | null> {
   const key = moveKey();
   if (!key) return null;
   try {
     const res = await fetch('https://api.openai.com/v1/responses', {
-      method: 'POST', signal: AbortSignal.timeout(45000),
+      method: 'POST', signal: AbortSignal.timeout(timeoutMs),
       headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
       body: JSON.stringify({ model: MOVE_OPENAI_MODEL, reasoning: { effort: 'low' }, tools: [{ type: 'web_search' }], instructions, input }),
     });

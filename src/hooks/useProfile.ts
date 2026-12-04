@@ -32,8 +32,10 @@ function useProfileRead(kind:'id'|'username',target:string|undefined,preferredId
   const view=useProfileReadView(!!name);
   const root=kind==='id'?'profile-by-id':'profile';
   const query=useQuery({
+    // Kept 5 minutes per account session (view.key) so reopening a profile paints at once
+    // while it refreshes; another account or session never sees this cache.
     queryKey:[root,normalized,preferred,...view.key],enabled:view.active,
-    placeholderData:undefined,staleTime:0,gcTime:0,retry:false,refetchOnMount:'always',refetchOnWindowFocus:true,networkMode:'always',
+    placeholderData:undefined,staleTime:15_000,gcTime:5*60_000,retry:false,refetchOnMount:true,refetchOnWindowFocus:true,networkMode:'always',
     queryFn:({signal}):Promise<Profile|null>=>withProfileReadDeadline(async guard=>{
       guard();
       if(!name||name.includes('/'))throw new Error('This profile address is invalid.');
@@ -60,12 +62,12 @@ function useProfileRead(kind:'id'|'username',target:string|undefined,preferredId
       return profile;
     },()=>view.guard(signal),signal),
   });
-  const current=view.active && query.isFetchedAfterMount && !query.isPlaceholderData && !query.isError ? query.data:undefined;
+  const current=view.active && !query.isPlaceholderData && !query.isError ? query.data:undefined;
   // Statistics are independently scoped and cannot overwrite the identity query
   // or another viewer's follow state, even after an account A -> B -> A switch.
   const stats=useQuery({
-    queryKey:[root,normalized,'stats',...view.key,current?.id,query.dataUpdatedAt],enabled:view.active&&!!current,
-    placeholderData:undefined,staleTime:0,gcTime:0,retry:false,refetchOnMount:'always',refetchOnWindowFocus:true,
+    queryKey:[root,normalized,'stats',...view.key,current?.id],enabled:view.active&&!!current,
+    placeholderData:undefined,staleTime:15_000,gcTime:5*60_000,retry:false,refetchOnMount:true,refetchOnWindowFocus:true,
     refetchInterval:view.active&&!!current?30_000:false,
     queryFn:({signal})=>withProfileReadDeadline(async guard=>{
       guard();if(!current)throw new Error('Profile is not loaded.');
@@ -80,9 +82,9 @@ function useProfileRead(kind:'id'|'username',target:string|undefined,preferredId
     },()=>view.guard(signal),signal),
   });
   const summary=useVisiblePostCount(current?.id);
-  const counts=view.active&&stats.isFetchedAfterMount&&!stats.isError?stats.data:undefined;
+  const counts=view.active&&!stats.isError?stats.data:undefined;
   return {...query,data:current?{...current,...counts,follower_count_label:counts?String(counts.follower_count):'—',following_count_label:counts?String(counts.following_count):'—',post_count:summary.count??0,post_count_label:summary.label,post_count_exact:summary.exact}:current,
-    isLoading:view.active&&(!query.isFetchedAfterMount||query.isPending),statsPending:!!current&&stats.isPending,statsError:stats.isError};
+    isLoading:view.active&&query.isPending,statsPending:!!current&&stats.isPending,statsError:stats.isError};
 }
 
 export function useProfileById(profileId:string|undefined){return useProfileRead('id',profileId);}

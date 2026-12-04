@@ -73,7 +73,12 @@ describe('current account social feed transport', () => {
     (page: ReturnType<typeof response>) => { page.viewerProfileId = 'old-profile'; },
     (page: ReturnType<typeof response>) => { page.contentType = 'short'; },
     (page: ReturnType<typeof response>) => { page.feed = 'following'; },
-    (page: ReturnType<typeof response>) => { page.posts.push(page.posts[0]); },
+    (page: ReturnType<typeof response>) => { Object.assign(page, { privatePage: 'unexpected' }); },
+  ])('rejects mismatched or malformed server receipts', async mutate => {
+    const page = response(); mutate(page); state.invoke.mockResolvedValue({ data: page });
+    await expect(readSocialFeed(input, () => {})).rejects.toThrow(/verified/);
+  });
+  it.each([
     (page: ReturnType<typeof response>) => { page.posts[0].type = 'video'; },
     (page: ReturnType<typeof response>) => { page.posts[0].likeCount = -1; },
     (page: ReturnType<typeof response>) => { page.posts[0].caption = ''; },
@@ -84,9 +89,17 @@ describe('current account social feed transport', () => {
     (page: ReturnType<typeof response>) => { Object.assign(page.posts[0], { publicationRevision: undefined }); },
     (page: ReturnType<typeof response>) => { page.posts[0].publicationRevision = 'invalid'; },
     (page: ReturnType<typeof response>) => { page.posts[0].needsOwnerConfirmation = true; },
-  ])('rejects mismatched or malformed server receipts', async mutate => {
-    const page = response(); mutate(page); state.invoke.mockResolvedValue({ data: page });
-    await expect(readSocialFeed(input, () => {})).rejects.toThrow(/verified/);
+  ])('never shows a malformed post, but keeps the rest of the page %#', async mutate => {
+    const page = response(); mutate(page);
+    page.posts.push({ ...structuredClone(post), id: 'post-two' });
+    state.invoke.mockResolvedValue({ data: page });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect((await readSocialFeed(input, () => {})).posts.map(row => row.id)).toEqual(['post-two']);
+  });
+  it('shows a repeated post once', async () => {
+    const page = response(); page.posts.push(structuredClone(page.posts[0])); state.invoke.mockResolvedValue({ data: page });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect((await readSocialFeed(input, () => {})).posts.map(row => row.id)).toEqual(['post-one']);
   });
   it('preserves an explicitly owner-only legacy recovery receipt and captured revision', async () => {
     const value = response(); value.posts[0].author.id = input.expectedProfileId; value.posts[0].needsOwnerConfirmation = true;

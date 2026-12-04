@@ -13,7 +13,8 @@ import { MoveAudioProvider } from '@/features/move/MoveAudio';
 import { MoveReceipt } from '@/features/move/MoveReceipt';
 import { Activity, ArrowLeft, ArrowRight, CheckCheck, CirclePause, ClipboardList, Clock3, Dumbbell, Flame, History, Layers, Medal, Sparkles, Sun, Timer, TrendingUp, UserRound, Users, Zap, type LucideIcon } from 'lucide-react';
 import { ExerciseThumb } from '@/features/move/ExerciseMotion';
-import { moveRoutines, exerciseCatalog } from '@/features/move/moveWorkout';
+import { moveRoutines, exerciseCatalog, type MoveCustomExercise } from '@/features/move/moveWorkout';
+import { loadGymProfile, type GymProfile } from '@/features/move/moveGym';
 import { AreaSwitch } from '@/components/home/VybeAreas';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/auth';
@@ -51,7 +52,10 @@ export function MoveWorkspace({uid, profileId}: {uid: string; profileId: string}
   const [params]=useSearchParams();
   const owner={uid,profileId};
   const [tab,setTab]=useState(params.has('buddy')||params.has('lobby')?'GymBro':params.has('score')?'Progress':readSharedPlan(params)?'My plan':'Today');
-  const [preset,setPreset]=useState<(BuddyPlan & {equipment?:string[]})|undefined>();
+  const [preset,setPreset]=useState<(BuddyPlan & {equipment?:string[];custom?:MoveCustomExercise[];title?:string})|undefined>();
+  const [gym,setGym]=useState<GymProfile|null>(null);
+  // Workouts default to the equipment saved for your gym.
+  useEffect(()=>{let live=true;void loadGymProfile(owner).then(g=>{if(live)setGym(g);});return()=>{live=false;};},[uid,profileId]);
   const [room,setRoom]=useState<string|null>(null);
   const buddyKey=(id:string)=>'vybe.move.buddy.'+JSON.stringify([uid,profileId,id]);
   function bindRoom(id:string,roomId:string|null){
@@ -127,7 +131,7 @@ export function MoveWorkspace({uid, profileId}: {uid: string; profileId: string}
     finally { writing.current = false; setBusy(false); }
   }
   function dashboard() { setSelectedId(null); setSetup(false); setWriteError(''); setFailed(null); setTab('Today'); }
-  function openPlan(plan:BuddyPlan,equipment?:string[]) {
+  function openPlan(plan:BuddyPlan & {custom?:MoveCustomExercise[];title?:string},equipment?:string[]) {
     if(plan.sessionId&&plan.roomId){
       const linked=journal.entries.find(s=>s.id===plan.sessionId);
       if(!linked){setSocialNotice('Your personal workout has not synced yet. Refresh your journal before joining.');return;}
@@ -155,7 +159,7 @@ export function MoveWorkspace({uid, profileId}: {uid: string; profileId: string}
         <h1 ref={title} tabIndex={-1}>{heading}</h1></header>
       {(!journal.ready && !journal.entries.length) ? <p role="status">Loading workouts…</p> : <>
         {!setup&&!selected&&<nav className="mv-tabs" aria-label="Fitness dashboard">{dashboardTabs.map(([name,Icon])=><button key={name} aria-pressed={name===tab} onClick={()=>setTab(name)}><Icon aria-hidden/>{name}</button>)}</nav>}
-        {setup ? <MoveSetup entries={journal.entries} preset={preset} onStart={save} onCancel={dashboard} busy={busy} youth={youth}/> :
+        {setup ? <MoveSetup entries={journal.entries} preset={preset} gym={gym} onStart={save} onCancel={dashboard} busy={busy} youth={youth}/> :
           selected ? (selected.status === 'active' ? <MoveSessionView session={selected} busy={busy || journal.conflicts.some(item => item.id === selected.id)} change={save}/> : <MoveSummary session={selected} busy={busy} change={save}/>) :
           tab==='GymBro'?<GymBro owner={owner} initialFriend={params.get('buddy')??undefined} plan={plan} onTrain={openPlan} activeRoom={room} onBind={setRoom} onLeave={()=>setRoom(null)}/>:
           tab==='Coach'?<MoveCoach owner={owner} progress={weeklyRhythm(journal.entries)} style={settings.style} onPlan={openPlan}/>:
