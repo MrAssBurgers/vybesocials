@@ -1,4 +1,4 @@
-## December 3, 2026 - Fitness requests were all refused by App Check (local, not published)
+## December 3, 2026 - Published 6f040e94: Fitness requests were all refused by App Check
 
 Cause
 - Every Fitness callable (`gymBroCoach`, `gymBroSession`, `moveFitness`, `moveWorkoutReward`) had `enforceAppCheck: true` in production. The web build's `VITE_FIREBASE_APP_CHECK_RECAPTCHA_SITE_KEY` is empty and the Despia shells have no attestation, so no client sends an App Check token. Production logs show `app: MISSING` and HTTP 401 on `moveFitness`. As a result, gym lookup, coach chat, plan building, settings save and workout XP all failed. The emulator disables enforcement, which is why local QA passed.
@@ -10,8 +10,9 @@ Change (owner decision)
 Checks
 - Lint, functions typecheck and build, full tests (587 files passed). No client change.
 
-To deploy on publish
-- `functions:gymBroCoach,functions:gymBroSession,functions:moveFitness,functions:moveWorkoutReward`. Then try a gym search, a coach message and a settings save on a phone, and check `functions:log --only gymBroCoach` for errors from the OpenAI key.
+Publish
+- Deployed `gymBroCoach`, `gymBroSession`, `moveFitness`, `moveWorkoutReward` (all updates). Fast-forwarded main 684500c4..6f040e94; Hosting succeeded and `version.json` reports `6f040e9`. Unauthenticated probes now get the functions' own "Sign in required" (App Check no longer rejects first).
+- Not verified: a signed-in gym search, coach reply and settings save. Check on a phone, then `functions:log --only gymBroCoach` for OpenAI key or model errors.
 
 ## December 3, 2026 - Published: clip Follow badge, true like counts, faster comments
 
