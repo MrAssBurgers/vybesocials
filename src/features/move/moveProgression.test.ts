@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { beginSets, createSession, finishPartial, logSet, nextAfterRest, type MoveEffort, type MoveSession, type MoveUnit } from './moveWorkout';
-import { estimatedMax, prescribe } from './moveProgression';
+import { estimatedMax, nextSet, prescribe } from './moveProgression';
 
 const day = 86400000;
 const now = Date.UTC(2026, 11, 4, 12);
@@ -108,5 +108,62 @@ describe('rep and time progression without weights', () => {
   it('ignores workouts that never logged the exercise', () => {
     const empty = finishPartial(createSession({ id: 'empty', now: now - day, routine: 'A', readiness: 'ready', minutes: 30, experience: 'new', unit: 'lb' }), now - day);
     expect(prescribe([empty], 'leg-press', { target: 8, ...adult }).change).toBe('start');
+  });
+});
+
+describe('set-to-set adjustment inside a workout', () => {
+  const adultSet = { unit: 'lb' as const, youth: false };
+  const leg = { exerciseId: 'leg-press', target: 8 };
+
+  it('turns 140 lb × 12 with reps to spare into a heavier set for the planned reps', () => {
+    expect(nextSet(leg, { amount: 12, load: 140, unit: 'lb', effort: 'easy' }, adultSet)).toMatchObject({ load: 160, target: 8, change: 'up' });
+    expect(nextSet(leg, { amount: 12, load: 140, unit: 'lb', effort: 'moderate' }, adultSet)).toMatchObject({ load: 150, change: 'up' });
+    const seven = nextSet({ exerciseId: 'leg-press', target: 7 }, { amount: 12, load: 140, unit: 'lb', effort: 'easy' }, adultSet)!;
+    expect(seven).toMatchObject({ load: 170, target: 7, change: 'up' });
+    expect(seven.reason).toContain('Next set: 170 lb × 7');
+  });
+
+  it('keeps jumps smaller for members under 18 and never goes up on a lighter day', () => {
+    expect(nextSet(leg, { amount: 12, load: 140, unit: 'lb', effort: 'easy' }, { unit: 'lb', youth: true })!.load).toBe(150);
+    expect(nextSet(leg, { amount: 12, load: 140, unit: 'lb', effort: 'easy' }, { ...adultSet, lighter: true })).toMatchObject({ load: 140, change: 'hold' });
+  });
+
+  it('holds on target, never adds weight after a miss or a hard set, and drops after a bigger miss', () => {
+    expect(nextSet(leg, { amount: 8, load: 140, unit: 'lb', effort: 'moderate' }, adultSet)).toMatchObject({ load: 140, change: 'hold' });
+    expect(nextSet(leg, { amount: 7, load: 140, unit: 'lb', effort: 'easy' }, adultSet)!.load).toBeLessThanOrEqual(140);
+    expect(nextSet(leg, { amount: 8, load: 140, unit: 'lb', effort: 'hard' }, adultSet)).toMatchObject({ load: 130, change: 'down' });
+    expect(nextSet(leg, { amount: 4, load: 140, unit: 'lb', effort: 'hard' }, adultSet)).toMatchObject({ load: 120, change: 'down' });
+  });
+
+  it('caps one set at 25% up and 20% down, on real dumbbell steps', () => {
+    expect(nextSet(leg, { amount: 30, load: 100, unit: 'lb', effort: 'easy' }, adultSet)!.load).toBe(120);
+    expect(nextSet(leg, { amount: 1, load: 100, unit: 'lb', effort: 'hard' }, adultSet)!.load).toBe(80);
+    expect(nextSet({ exerciseId: 'dumbbell-bench-press', target: 10 }, { amount: 15, load: 25, unit: 'lb', effort: 'easy' }, adultSet)!.load).toBe(30);
+    expect(nextSet({ exerciseId: 'leg-press', target: 8 }, { amount: 12, load: 140, unit: 'lb', effort: 'easy' }, { unit: 'kg', youth: false })!.load).toBe(75);
+  });
+
+  it('moves reps or seconds for bodyweight and timed moves', () => {
+    const bridge = { exerciseId: 'glute-bridge', target: 10 };
+    expect(nextSet(bridge, { amount: 14, load: null, unit: 'lb', effort: 'easy' }, adultSet)).toMatchObject({ target: 12, change: 'up', load: null });
+    expect(nextSet(bridge, { amount: 10, load: null, unit: 'lb', effort: 'moderate' }, adultSet)).toMatchObject({ target: 10, change: 'hold' });
+    expect(nextSet(bridge, { amount: 6, load: null, unit: 'lb', effort: 'moderate' }, adultSet)).toMatchObject({ target: 7, change: 'down' });
+    expect(nextSet(bridge, { amount: 8, load: null, unit: 'lb', effort: 'hard' }, adultSet)).toMatchObject({ target: 8, change: 'down' });
+    expect(nextSet({ exerciseId: 'forearm-plank', target: 20 }, { amount: 35, load: null, unit: 'lb', effort: 'easy' }, adultSet)).toMatchObject({ target: 30 });
+  });
+
+  it('carries into the workout: the next set opens at the new weight', () => {
+    let s = beginSets(createSession({ id: 'live', now, routine: 'A', readiness: 'ready', minutes: 45, experience: 'regular', unit: 'lb', youth: false,
+      custom: [{ exerciseId: 'leg-press', sets: 3, target: 8 }] }), now);
+    s = logSet(s, { amount: 12, load: 140, unit: 'lb', effort: 'easy', youth: false }, now + 1);
+    expect(s.phase).toBe('rest');
+    expect(s.plan[0]).toMatchObject({ target: 8, suggestedLoad: 160 });
+    expect(s.plan[0].suggestion).toContain('160 lb × 8');
+    s = logSet(nextAfterRest(s, now + 2), { amount: 8, load: 160, unit: 'lb', effort: 'moderate', youth: false }, now + 3);
+    expect(s.plan[0].suggestedLoad).toBe(160);
+    // Without an age, the jump stays small.
+    let young = beginSets(createSession({ id: 'young', now, routine: 'A', readiness: 'ready', minutes: 45, experience: 'regular', unit: 'lb',
+      custom: [{ exerciseId: 'leg-press', sets: 2, target: 8 }] }), now);
+    young = logSet(young, { amount: 12, load: 140, unit: 'lb', effort: 'easy' }, now + 1);
+    expect(young.plan[0].suggestedLoad).toBe(150);
   });
 });

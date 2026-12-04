@@ -221,7 +221,7 @@ export function MoveWorkspace({uid, profileId}: {uid: string; profileId: string}
           <span className="mv-tabs__lane" aria-hidden="true"/>{dashboardTabs.map(([name,Icon])=><button key={name} aria-pressed={name===tab} aria-current={name===tab?'page':undefined} onClick={()=>setTab(name)}><Icon aria-hidden/>{name}</button>)}</nav>}
         <div className="mv-scene" key={setup ? 'setup' : selected ? 'session-' + selected.id : tab} data-scene={setup ? 'setup' : selected ? 'session' : tab}>
         {setup ? <MoveSetup entries={entries} preset={preset} gym={gym} onStart={save} onCancel={dashboard} busy={busy} youth={youth}/> :
-          selected ? (selected.status === 'active' ? <MoveSessionView session={selected} history={entries} busy={busy || journal.conflicts.some(item => item.id === selected.id)} change={save}/> : <MoveSummary session={selected} busy={busy} change={save}/>) :
+          selected ? (selected.status === 'active' ? <MoveSessionView session={selected} history={entries} youth={youth} busy={busy || journal.conflicts.some(item => item.id === selected.id)} change={save}/> : <MoveSummary session={selected} busy={busy} change={save}/>) :
           tab==='Community'?<div className="mv-flow mv-tab-pane"><GymBro owner={owner} initialFriend={params.get('buddy')??undefined} plan={plan} onTrain={openPlan} activeRoom={room} onBind={setRoom} onLeave={()=>setRoom(null)}/><MoveRankings owner={owner}/></div>:
           tab==='Fuel'?<FitnessFuel owner={owner} youth={youth}/>:
           tab==='Coach'?<MoveCoach owner={owner} progress={weeklyRhythm(entries)} style={settings.style} onPlan={openPlan}/>:

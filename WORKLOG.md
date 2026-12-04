@@ -1,3 +1,16 @@
+## December 4, 2026 - Set-to-set weights inside a workout (local, not published)
+
+- Owner ask: after a set like leg press 140 lb × 12, the next set should be heavier for fewer reps (their example: 170 × 7), using a method known to work, for every exercise.
+- `nextSet()` in `moveProgression.ts`: reps-in-reserve load adjustment (Helms et al. 2018; same idea as DAPRE, Knight 1979). Today's strength = Epley with the reps left added (easy 4, moderate 2, hard 0); next weight = what fits the planned reps with 2 left (1 at 6 or fewer, 3 under 18), on real plate/dumbbell steps. One set moves at most +25% (+10% under 18 or unknown age) or −20%. No increase after a miss, a hard set or on a lighter day. Bodyweight/timed: +1–2 reps or +5–10 s past the target, repeat when hard, just past what you did after a miss.
+- Examples (adult): 140 × 12 easy → 160 × 8 (plan 8 reps) or 170 × 7 (plan 7); moderate → 150 × 8; 140 × 8 hard → 130; 140 × 4 → 120. With no birthday saved the owner gets the youth cap: 140 × 12 easy → 150.
+- `logSet` applies it when more sets of that exercise remain (`youth` now passed from Workout). Loaded lifts keep the plan's rep target so next week's progression is unchanged; only the weight moves. The rest screen shows "Next set 160 lb × 8" with the reason; the next set opens with that weight filled in ("This set"); Up next shows the weight.
+- Checks: new `nextSet` tests, a workout carry-over test and a `MoveSessionView` render test (log 140 × 12 easy → rest shows 160 lb × 8 → next set opens at 160). `npm run build`, `npm run test` (5728 passed), eslint on Fitness files all pass. Not checked in a signed-in browser (localhost is not signed in).
+
+Next three tasks
+1. Owner says publish (this plus the profile-loading fix 904db1e3, which needs `warmSocialReaders` deployed).
+2. Owner adds a birthday under Train so adult increases apply, then logs a leg press set and checks the next-set weight.
+3. Owner tries Redeem on a pending challenge; reconcile repo `firestore.rules` with live before any rules release.
+
 ## December 4, 2026 - "Loading your profile" on every open: start from the confirmed profile (local, not published)
 
 - Owner report: every app open sat on "Loading your profile…". That screen is `ProtectedRoute` → `AccountProfileStatus`, shown until `AuthProvider` has a profile. Since the October account-setup repair, the profile comes only from the `ensureAccountProfile` callable (a Firestore transaction plus two Auth `getUser` lookups); no disk copy was ever used, so every open waited on a full server round trip (15 s deadline, then a "timed out" screen). Same path on web and both Despia shells (the preloader's own "Loading profile..." step already has short timeouts and is not the gate).

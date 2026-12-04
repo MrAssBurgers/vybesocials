@@ -166,6 +166,72 @@ export function prescribe(entries: MoveSession[], exerciseId: string, options: P
     : 'Last time reached ' + minDone + ' of ' + latest.target + unitWord + '. Repeat the target.');
 }
 
+export interface NextSet { load: number | null; target: number; change: 'up' | 'hold' | 'down'; reason: string }
+export interface NextSetOptions { unit: MoveUnit; youth: boolean; /** Lighter day: never go up. */ lighter?: boolean }
+
+/**
+ * Set-to-set adjustment inside one workout: the set you just logged sets the next one.
+ *
+ * Loaded lifts: estimate today's strength from that set (Epley, with the reps you had left added back),
+ * then pick the weight for the planned reps that leaves 2 in reserve (1 at 6 reps or fewer, 3 under 18).
+ * This is RPE / reps-in-reserve load adjustment (Helms et al. 2018) and works like DAPRE (Knight 1979),
+ * which sets the next set's weight from the reps you just did. Real plate or dumbbell steps; one set can
+ * move the weight at most 25% up (10% under 18) or 20% down. No increase after a miss or a hard set.
+ *
+ * Bodyweight and timed moves: add a rep or two (5–10 s) when the set went past the target with reps
+ * to spare, repeat it when it felt hard, and aim just past what you did after a miss.
+ */
+export function nextSet(entry: { exerciseId: string; target: number }, set: { amount: number; load: number | null; unit: MoveUnit; effort: MoveEffort },
+  options: NextSetOptions): NextSet | null {
+  const ex = exerciseCatalog[entry.exerciseId];
+  if (!ex) return null;
+  const { unit, youth, lighter } = options;
+  const target = entry.target;
+  const missed = set.amount < target;
+
+  if (ex.usesLoad) {
+    if (set.load == null || set.load <= 0) return null;
+    const load = convertMoveLoad(set.load, set.unit, unit);
+    const step = loadStep(entry.exerciseId, unit);
+    const goalReserve = youth ? 3 : target <= 6 ? 1 : 2;
+    const ideal = estimatedMax(load, set.amount, set.effort) / (1 + (target + goalReserve) / 30);
+    const canGoUp = !missed && set.effort !== 'hard' && !lighter;
+    const upper = canGoUp ? load * (1 + (youth ? 0.10 : 0.25)) : load;
+    const lower = load * 0.8;
+    let next = roundTo(Math.min(upper, Math.max(lower, ideal)), step);
+    if (next > upper) next = Math.floor(upper / step) * step;
+    if (next < lower) next = Math.ceil(lower / step) * step;
+    next = Math.min(2500, Math.round(next * 100) / 100);
+    if (next <= 0 || (next > load && !canGoUp)) next = load;
+    const was = fmt(load) + ' ' + unit + ' × ' + set.amount;
+    const plan = fmt(next) + ' ' + unit + ' × ' + target;
+    const left = goalReserve === 1 ? 'about 1 rep' : 'about ' + goalReserve + ' reps';
+    if (next > load) return { load: next, target, change: 'up', reason: was + ' ' + effortWords[set.effort] + ', so that weight is too light for ' + target +
+      ' reps. Next set: ' + plan + ', stopping with ' + left + ' left.' };
+    if (next < load) return { load: next, target, change: 'down', reason: (missed ? 'You got ' + set.amount + ' of ' + target + ' at ' + fmt(load) + ' ' + unit + '.'
+      : was + ' felt hard.') + ' Next set: ' + plan + ' so you finish every rep with ' + left + ' left.' };
+    return { load: next, target, change: 'hold', reason: missed ? 'You got ' + set.amount + ' of ' + target + ' at ' + fmt(load) + ' ' + unit + '. Stay at ' + plan + '.'
+      : set.effort === 'hard' ? was + ' felt hard. Stay at ' + plan + ' and keep the form clean.'
+      : lighter && ideal > load ? 'Lighter day: stay at ' + plan + ' even though it felt good.'
+      : was + ' was right where it should be. Stay at ' + plan + '.' };
+  }
+
+  const timed = ex.measure === 'seconds';
+  const word = timed ? ' s' : ' reps';
+  const cap = Math.max(target, timed ? 90 : 20);
+  let next: number;
+  if (set.effort === 'hard') next = Math.min(target, set.amount);
+  else if (missed) next = Math.min(target, set.amount + (timed ? 5 : 1));
+  else next = lighter ? target : Math.min(cap, set.amount, target + (set.effort === 'easy' ? (timed ? 10 : 2) : (timed ? 5 : 1)));
+  next = Math.max(1, Math.min(timed ? 600 : 100, next));
+  const did = set.amount + word;
+  if (next > target) return { load: null, target: next, change: 'up', reason: did + ' ' + effortWords[set.effort] + '. Next set: go for ' + next + word + '.' };
+  if (next < target) return { load: null, target: next, change: 'down', reason: (set.effort === 'hard' ? did + ' felt hard.' : 'You got ' + did + ' of ' + target + '.') +
+    ' Next set: aim for ' + next + word + '.' };
+  return { load: null, target, change: 'hold', reason: set.effort === 'hard' ? did + ' felt hard. Repeat ' + target + word + ' and keep it smooth.'
+    : 'Right on target. Repeat ' + target + word + '.' };
+}
+
 /** Short label like "3 × 5 @ 200 lb" for lists. */
 export function prescriptionLabel(p: Prescription, sets?: number): string {
   const ex = exerciseCatalog[p.exerciseId];

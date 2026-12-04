@@ -1,4 +1,4 @@
-import { prescribe } from './moveProgression';
+import { nextSet, prescribe } from './moveProgression';
 import { restRemainingMs, type RestTimerCheckpoint } from './restTimer';
 
 export type MoveRoutine = 'A' | 'B';
@@ -342,6 +342,8 @@ export interface MoveSetInput {
   load?: number | null;
   unit?: MoveUnit;
   method?: 'manual' | 'camera';
+  /** Members under 18 (or unknown age) get smaller set-to-set jumps. Defaults to true. */
+  youth?: boolean;
 }
 
 function validAmount(amount: unknown, measure: Measure): amount is number {
@@ -377,11 +379,16 @@ export function logSet(session: MoveSession, input: MoveSetInput, now = Date.now
     return { ...logged, status: session.skipped?.length?'partial':'completed', phase: 'summary', timer: null };
   }
   const restSeconds = log.effort === 'hard' ? Math.max(120, entry.restSeconds) : entry.restSeconds;
-  const plan = log.effort === 'hard' ? session.plan.map((step, index) =>
+  let plan = log.effort === 'hard' ? session.plan.map((step, index) =>
     index < session.exerciseIndex ? step : {
       ...step, target: Math.min(step.target, exerciseCatalog[step.exerciseId].target), suggestedLoad: null,
       suggestion: 'That set felt hard. Keep the remaining sets comfortable or finish early.',
     }) : session.plan;
+  // More sets of this exercise to go: the set just logged sets the next one's weight or reps.
+  const next = setNumber < entry.sets ? nextSet(entry, log, { unit: session.unit, youth: input.youth !== false, lighter: session.readiness === 'lighter' }) : null;
+  if (next) plan = plan.map((step, index) => index !== session.exerciseIndex ? step : {
+    ...entry, target: next.target, suggestedLoad: next.load != null && validLoad(next.load) ? next.load : null, suggestion: next.reason.slice(0, 500),
+  });
   return { ...logged, plan, phase: 'rest', timer: runningTimer(restSeconds, now) };
 }
 
