@@ -1,3 +1,9 @@
+## December 3, 2026 - Published d0545d6a: GymBro coach kept warm
+
+- Checks: lint, full tests (590 files passed). Deployed `warmSocialReaders` (update: now also pings `gymBroCoach`). Fast-forwarded main afeedfea..d0545d6a (includes 4b33a020). Hosting succeeded and `version.json` reports `d0545d6`.
+- Live: signed-out probes answer in 0.15 s for `gymBroCoach` and 0.08 s for `readPostComments` and `readSocialFeed`. The job ran at 03:37 and 03:42 UTC with no warnings. One "request was not authenticated" log line at 03:32:15 came during the rollout and did not repeat.
+- `gymBroCoach` still runs at concurrency 1, so a second simultaneous coach request can still start cold.
+
 ## December 3, 2026 - Published afeedfea: caption translation fix, plain coach replies
 
 Publish
