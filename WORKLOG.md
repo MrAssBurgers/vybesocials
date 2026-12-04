@@ -1,3 +1,15 @@
+## December 4, 2026 - Published 333a1b5b: challenge claims, gym equipment, plan writes workouts
+
+- Checks on 333a1b5b: lint, functions build, app build, full tests (592 files, 5672 tests passed). Deployed `claimChallengeReward`, `syncMyChallengeProgress`, `incrementChallengeProgress`, `rotateChallenges`, `scheduledRotateChallenges`, `gymBroCoach`. Fast-forwarded main d0545d6a..333a1b5b (includes 9b086325). "Deploy to Firebase Hosting on merge" run 47279104049 succeeded; `version.json` reports `333a1b5`.
+- Live: the challenge countdown now reads 17h 40m at 06:19 UTC (UTC midnight). Gym lookup for The Rec at The Lakefront returned 9 equipment types (dumbbells, bench, squat rack, cable machine, leg press, treadmill, bike, elliptical, stair climber) with two source sites, and saved it to the owner's gym.
+- Blocker: the three visible rewards (30, 25, 10 XP) no longer fail with "needs reconciliation"; they now fail with `token-ownership-review` ("Your token history needs an ownership review"). Sync passes the account-level check, so the likely cause is an older ledger row on this account (a `_challenge_reward_authority` grant, `_verified_xp_authority` or `token_boosts` row) without the current account stamp (`auth_created_at_ms`/`profile_id`). This is a deliberate safety lock; not changed without the owner's OK.
+- Not verified live: "Use my location" (needs a device location prompt), the plan generator on the new build (verified on the local dev server against production).
+
+Next three tasks
+1. Owner decision: allow a read-only look at this account's ledger rows to find the unstamped row, then decide whether to re-stamp it (operator fix for one account) or change how unstamped legacy rows are handled.
+2. Owner: try "Use my location" on the phone and confirm the nearest gym.
+3. Look into the "Creator Platform Rules QA" workflow, which fails on every push.
+
 ## December 3, 2026 - Challenges claimable again, gym lookup finds equipment, plan generator writes your workouts (local, not published)
 
 Live diagnosis (owner's account in Chrome)
