@@ -1,4 +1,5 @@
 import { canUseMove, MOVE_OWNER_PREVIEW } from './movePreview';
+import { AvatarImg } from '@/components/ui/avatar';
 import { useEffect, useState } from 'react';
 import { Activity, Globe, Lock, Medal, MessageCircle, PartyPopper, Sparkles, Trophy, UserRound, Users, Volume2 } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
@@ -7,19 +8,49 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/auth';
 import { moveCall, type MoveOwner, type MoveSettings, type ScoreSummary } from './moveService';
 
+const badgeCache = new Map<string, {points:number;level:number}>();
+const badgeKey = (uid:string,target:string) => 'vybe.move.badge.'+uid+'.'+target;
+function readBadge(uid:string,target:string) {
+  const memo = badgeCache.get(uid+target);
+  if (memo) return memo;
+  try { const v = JSON.parse(localStorage.getItem(badgeKey(uid,target)) ?? 'null'); return v && Number.isFinite(v.points) ? {points:Number(v.points),level:Number(v.level)||1} : null; } catch { return null; }
+}
+function keepBadge(uid:string,target:string,value:{points:number;level:number}|null) {
+  if (value) badgeCache.set(uid+target,value); else badgeCache.delete(uid+target);
+  try { if (value) localStorage.setItem(badgeKey(uid,target),JSON.stringify(value)); else localStorage.removeItem(badgeKey(uid,target)); } catch { /* Optional. */ }
+}
+
+/**
+ * Small Move Score chip on your profile. Shows the last known score at once, keeps it through
+ * failed refreshes (retrying with backoff), and refreshes when you come back to the app.
+ * Hidden only when the server says the score is not visible.
+ */
 export function MoveProfileBadge({target}:{target:string}) {
   const {user,profile} = useAuth();
-  const key = JSON.stringify([user?.id,profile?.id,target]);
-  const [result,setResult] = useState<{key:string;summary:ScoreSummary}>();
+  const uid = user?.id ?? '';
+  const ready = canUseMove(uid) && !!profile && profile.user_id === uid;
+  const profileId = ready ? profile!.id : '';
+  const [score,setScore] = useState(()=>uid ? readBadge(uid,target) : null);
+  const [refresh,setRefresh] = useState(0);
+  useEffect(()=>{ if (uid) setScore(readBadge(uid,target)); },[uid,target]);
   useEffect(()=>{
-    if (!canUseMove(user?.id) || !user || !profile || profile.user_id !== user.id) return;
-    let active=true;
-    moveCall<ScoreSummary>('moveFitness',{uid:user.id,profileId:profile.id},{action:'summary',target})
-      .then(summary=>{if(active)setResult({key,summary});}).catch(()=>{if(active)setResult(undefined);});
-    return ()=>{active=false;};
-  },[key,user?.id,profile?.id,profile?.user_id,target]);
-  if(!canUseMove(user?.id) || result?.key !== key || !result.summary.visible || result.summary.points == null) return null;
-  return <Link className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full bg-gradient-to-r from-primary/20 to-accent/20 px-2 text-xs font-semibold text-foreground ring-1 ring-primary/30" to={'/workout?score='+encodeURIComponent(target)} aria-label={'Move Score '+result.summary.points}><Activity size={14}/>MOVE {result.summary.points}</Link>;
+    const again = () => { if (document.visibilityState === 'visible') setRefresh(n=>n+1); };
+    document.addEventListener('visibilitychange',again); window.addEventListener('focus',again);
+    return ()=>{ document.removeEventListener('visibilitychange',again); window.removeEventListener('focus',again); };
+  },[]);
+  useEffect(()=>{
+    if (!profileId) return;
+    let active=true, timer: ReturnType<typeof setTimeout> | undefined;
+    const load = (attempt:number) => moveCall<ScoreSummary>('moveFitness',{uid,profileId},{action:'summary',target}).then(summary=>{
+      if (!active) return;
+      const next = summary.visible && summary.points != null ? {points:summary.points,level:summary.level ?? 1} : null;
+      keepBadge(uid,target,next); setScore(next);
+    }).catch(()=>{ if (active && attempt < 3) timer = setTimeout(()=>load(attempt+1), 1500 * 2 ** attempt); });
+    load(0);
+    return ()=>{ active=false; if (timer) clearTimeout(timer); };
+  },[uid,profileId,target,refresh]);
+  if (!canUseMove(uid) || !score) return null;
+  return <Link className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full bg-gradient-to-r from-primary/20 to-accent/20 px-2 text-[10px] font-semibold text-foreground ring-1 ring-primary/30" to={'/workout?score='+encodeURIComponent(target)} aria-label={'Move Score '+score.points+', fitness level '+score.level}><Activity size={11} aria-hidden/>{score.points}<span className="opacity-70">Lv {score.level}</span></Link>;
 }
 
 type BoardRow = { id:string;name:string;avatar:string|null;points:number;level:number;rank:number };
@@ -57,7 +88,7 @@ export function MoveRankings({owner}:{owner:MoveOwner}) {
         setPosition('You are not listed on this leaderboard.');
       }catch{setPosition('Rank could not be confirmed.');}finally{setFinding(false);}
     }}>Find my rank</Button>{position&&<p role="status">{position}</p>}
-    <ol className="mv-board">{rows.map(r=><li key={r.id}><strong>{r.rank}</strong>{r.avatar&&<img alt="" src={r.avatar}/>}<span>{r.name}{r.id===owner.profileId?' (you)':''}<small>Level {r.level}</small></span><b>{r.points} pts</b></li>)}</ol>
+    <ol className="mv-board">{rows.map(r=><li key={r.id}><strong>{r.rank}</strong>{r.avatar&&<AvatarImg alt="" src={r.avatar}/>}<span>{r.name}{r.id===owner.profileId?' (you)':''}<small>Level {r.level}</small></span><b>{r.points} pts</b></li>)}</ol>
     {status?<p role="status">{status}</p>:!rows.length&&<p>No visible scores on this page.</p>}
     {status==='Rankings are unavailable.'&&<Button onClick={()=>setAttempt(v=>v+1)}>Retry</Button>}
     {next&&<Button variant="outline" onClick={()=>setCursor(next)}>More rankings</Button>}</section>;

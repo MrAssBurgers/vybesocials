@@ -1,4 +1,5 @@
 import {MOVE_OWNER_PREVIEW} from './movePreview';
+import { AvatarImg } from '@/components/ui/avatar';
 import {useEffect,useRef,useState} from 'react';
 import {useNavigate} from 'react-router-dom';
 import {createDmChat} from '@/lib/firebase/chats';
@@ -86,7 +87,7 @@ export function GymBro({owner,initialFriend,plan,onTrain,session,activeRoom,onBi
         {r.state==='completed'&&<div className="mv-buddy-finish"><Hand aria-hidden/><strong>Finished together</strong><p>Both workouts are saved in your individual journals.</p></div>}
         {r.state==='pending'&&<><p>Accept to share your exercise, set count and workout status.</p><div className="mv-actions">{guest?<>{button('Accept','accept',r)}{button('Decline','decline',r)}</>:button('Cancel invite','cancel',r)}</div></>}
         {['accepted','live'].includes(r.state)&&<>
-          {r.people.map(p=><div className="mv-partner" key={p.id}>{p.avatar&&<img alt="" src={p.avatar}/>}<strong>{p.name}</strong><span>{r.progress[p.id]?exerciseCatalog[r.progress[p.id].exercise]?.name+' · '+r.progress[p.id].sets+' sets · '+r.progress[p.id].status:r.ready[p.id]?'Ready':'Getting ready'}</span>
+          {r.people.map(p=><div className="mv-partner" key={p.id}>{p.avatar&&<AvatarImg alt="" src={p.avatar}/>}<strong>{p.name}</strong><span>{r.progress[p.id]?exerciseCatalog[r.progress[p.id].exercise]?.name+' · '+r.progress[p.id].sets+' sets · '+r.progress[p.id].status:r.ready[p.id]?'Ready':'Getting ready'}</span>
             {r.progress[p.id]&&<small>{!['finished','finished early'].includes(r.progress[p.id].status)&&Date.now()-Math.max(r.presence?.[p.id]??0,r.progress[p.id].at)>90000?'Connection unconfirmed · ':''}Updated {new Date(r.progress[p.id].at).toLocaleTimeString()}</small>}</div>)}
           {other&&<button onClick={async()=>{try{const id=await createDmChat(other.id);if(id)navigate('/messages/'+encodeURIComponent(id));else setError('Chat is unavailable.');}catch{setError('Chat is unavailable.');}}}>Open friend chat and call controls</button>}
           <div className="mv-actions">{r.state==='accepted'&&!r.ready[owner.profileId]&&button('I’m ready','ready',r)}

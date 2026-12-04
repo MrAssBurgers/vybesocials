@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
+import { AvatarImg } from '@/components/ui/avatar';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X, Type, Smile, Pencil, Check, Undo, Trash2,
@@ -774,7 +775,7 @@ function SendToList({ onPick }: { onPick: () => void }) {
         >
           <div className="w-14 h-14 rounded-full overflow-hidden bg-white/10">
             {user.avatar ? (
-              <img src={user.avatar} alt="" className="w-full h-full object-cover" />
+              <AvatarImg src={user.avatar} alt="" className="w-full h-full object-cover" />
             ) : (
               <div className="w-full h-full flex items-center justify-center text-white font-semibold">
                 {user.name[0]?.toUpperCase()}

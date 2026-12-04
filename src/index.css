@@ -6476,10 +6476,13 @@ body.has-liquid-bg:not(.has-custom-bg) #main-content {
    ACCESSIBILITY ENHANCEMENTS
    ======================================== */
 
-/* Reduce motion for users who prefer it */
+/* Reduce motion for users who prefer it, and the "Instant" animation speed in Design Your Vybe */
 .reduce-motion *,
 .reduce-motion *::before,
-.reduce-motion *::after {
+.reduce-motion *::after,
+html[data-anim-speed="instant"] *,
+html[data-anim-speed="instant"] *::before,
+html[data-anim-speed="instant"] *::after {
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;

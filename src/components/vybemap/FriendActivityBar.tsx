@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion';
+import { AvatarImg } from '@/components/ui/avatar';
 import { MapPin } from 'lucide-react';
 import type { FriendCheckIn } from '@/lib/vybemap/types';
 
@@ -30,7 +31,7 @@ export function FriendActivityBar({ checkIns, onTap }: FriendActivityBarProps) {
         >
           <div className="h-7 w-7 rounded-full overflow-hidden bg-white/10 shrink-0">
             {c.profile?.avatar_url ? (
-              <img src={c.profile.avatar_url} alt="" className="h-full w-full object-cover" />
+              <AvatarImg src={c.profile.avatar_url} alt="" className="h-full w-full object-cover" />
             ) : (
               <div className="h-full w-full flex items-center justify-center text-[10px] text-white/60">?</div>
             )}

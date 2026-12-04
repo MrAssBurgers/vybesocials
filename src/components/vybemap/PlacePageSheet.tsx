@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { AvatarImg } from '@/components/ui/avatar';
 import { MapPin, Users, Navigation, Flame, Send, MessageCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import type { MapPlace } from '@/lib/vybemap/types';
@@ -207,7 +208,7 @@ export function PlacePageSheet({ place: initial, onClose, onNavigate }: PlacePag
                     <div className="flex gap-2">
                       <div className="h-8 w-8 rounded-full overflow-hidden bg-white/10 shrink-0">
                         {p.profile?.avatar_url ? (
-                          <img src={p.profile.avatar_url} alt="" className="h-full w-full object-cover" />
+                          <AvatarImg src={p.profile.avatar_url} alt="" className="h-full w-full object-cover" />
                         ) : null}
                       </div>
                       <div className="min-w-0 flex-1">

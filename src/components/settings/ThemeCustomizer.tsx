@@ -310,8 +310,9 @@ export function ThemeCustomizer() {
   // Update settings and apply
   const updateSetting = useCallback(<K extends keyof ThemeTokens>(key: K, value: ThemeTokens[K]) => {
     const base = currentTheme || resolvePresetTokens(selectedPreset, profile?.id) || THEME_PRESETS.classic;
-    const theme = { ...base, [key]: value, animationSpeed, borderRadius };
-    setCurrentTheme({ ...base, [key]: value });
+    // The new value goes last: the speed/corner state still holds the previous choice during this click.
+    const theme = { ...base, animationSpeed, borderRadius, [key]: value };
+    setCurrentTheme(theme);
     applyThemeTokens(theme);
     commitThemeSelection(theme, selectedPreset, theme.themeName, { toast: false });
   }, [selectedPreset, currentTheme, animationSpeed, borderRadius, profile?.id, commitThemeSelection]);

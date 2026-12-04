@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { AvatarImg } from '@/components/ui/avatar';
 import {
   animate,
   motion,
@@ -194,7 +195,7 @@ export function DiscoveryDrawer({
                   >
                     <div className="h-[3.25rem] w-[3.25rem] rounded-full overflow-hidden bg-zinc-800 ring-2 ring-[#121820]">
                       {f.profile?.avatar_url ? (
-                        <img src={f.profile.avatar_url} alt="" className="h-full w-full object-cover" loading="lazy" />
+                        <AvatarImg src={f.profile.avatar_url} alt="" className="h-full w-full object-cover" loading="lazy" />
                       ) : (
                         <div className="h-full w-full flex items-center justify-center text-base font-bold text-white/50">
                           {name[0]}

@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion';
+import { AvatarImg } from '@/components/ui/avatar';
 import { MessageCircle, Navigation, User, MapPin, Battery, Clock, Hand, Crosshair, X } from 'lucide-react';
 import type { LiveFriend } from '@/lib/vybemap/types';
 import { activityMeta, speedMph } from '@/lib/vybemap/activity';
@@ -77,7 +78,7 @@ export function FriendCardSheet({
             <div className={cn('rounded-full p-[3px]', isLive ? 'vybe-map-avatar-ring-live' : 'bg-white/10')}>
               <div className="h-[4.5rem] w-[4.5rem] rounded-full overflow-hidden bg-zinc-800 ring-[3px] ring-[#121820] shadow-lg">
                 {friend.profile?.avatar_url ? (
-                  <img src={friend.profile.avatar_url} alt="" className="h-full w-full object-cover" />
+                  <AvatarImg src={friend.profile.avatar_url} alt="" className="h-full w-full object-cover" />
                 ) : (
                   <div className="h-full w-full flex items-center justify-center text-xl font-bold text-white/40">{name[0]}</div>
                 )}

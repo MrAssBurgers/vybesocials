@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { AvatarImg } from '@/components/ui/avatar';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Tag, Hash, X, Globe, Users, Lock, ChevronDown, ChevronUp } from 'lucide-react';
@@ -285,7 +286,7 @@ export function MobilePostComposer({
         <div className="flex items-center gap-2.5 px-4 pb-1 pt-4">
           <div className="h-9 w-9 flex-shrink-0 overflow-hidden rounded-full border border-white/15 bg-white/10">
             {profile?.avatar_url ? (
-              <img src={profile.avatar_url} alt="" className="h-full w-full object-cover" />
+              <AvatarImg src={profile.avatar_url} alt="" className="h-full w-full object-cover" />
             ) : (
               <div className="flex h-full w-full items-center justify-center text-xs font-bold text-white/50">
                 {profile?.username?.[0]?.toUpperCase() || '?'}

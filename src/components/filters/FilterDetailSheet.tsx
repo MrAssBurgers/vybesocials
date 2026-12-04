@@ -1,4 +1,5 @@
 import { PostListReadStatus } from '@/components/posts/PostListReadStatus';
+import { AvatarImg } from '@/components/ui/avatar';
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Bookmark, BookmarkCheck, Share2, Sparkles, Eye, Users } from 'lucide-react';
@@ -121,7 +122,7 @@ export function FilterDetailSheet({ filter, onClose }: FilterDetailSheetProps) {
                   >
                     <div className="w-8 h-8 rounded-full bg-muted overflow-hidden">
                       {filter.creator.avatar_url ? (
-                        <img src={filter.creator.avatar_url} alt="" className="w-full h-full object-cover" />
+                        <AvatarImg src={filter.creator.avatar_url} alt="" className="w-full h-full object-cover" />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center text-xs font-bold text-muted-foreground">
                           {(filter.creator.display_name || filter.creator.username)?.[0]?.toUpperCase()}

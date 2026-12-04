@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AvatarImg } from '@/components/ui/avatar';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Shield, CheckCircle, XCircle, Clock, User, ChevronDown, ChevronUp, Sparkles, FileText } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -310,7 +311,7 @@ function CreatorApplicationsTab() {
                       <div className="flex items-center gap-2.5">
                         <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center overflow-hidden">
                           {app.user?.avatar_url ? (
-                            <img src={app.user.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover" />
+                            <AvatarImg src={app.user.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover" />
                           ) : (
                             <User className="h-4 w-4 text-primary" />
                           )}
@@ -418,7 +419,7 @@ function ApplicationsList({
                   <div className="flex items-center gap-2.5">
                     <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center overflow-hidden">
                       {app.applicant?.avatar_url ? (
-                        <img src={app.applicant.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover" />
+                        <AvatarImg src={app.applicant.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover" />
                       ) : (
                         <User className="h-4 w-4 text-primary" />
                       )}

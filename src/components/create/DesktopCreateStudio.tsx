@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useMemo, useEffect, DragEvent } from 'react';
+import { AvatarImg } from '@/components/ui/avatar';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -455,7 +456,7 @@ export function DesktopCreateStudio({ onClose }: DesktopCreateStudioProps) {
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-full p-[1.5px] bg-gradient-to-br from-primary via-accent to-primary flex-shrink-0">
                   <div className="w-full h-full rounded-full overflow-hidden bg-card">
-                    {profile?.avatar_url ? <img src={profile.avatar_url} alt="" className="w-full h-full object-cover" />
+                    {profile?.avatar_url ? <AvatarImg src={profile.avatar_url} alt="" className="w-full h-full object-cover" />
                       : <div className="w-full h-full bg-muted flex items-center justify-center text-xs font-bold text-muted-foreground">{profile?.username?.[0]?.toUpperCase()}</div>}
                   </div>
                 </div>

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AvatarImg } from '@/components/ui/avatar';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, TrendingUp, Sparkles, Users, Heart, Bookmark, Share2, Eye, Search } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -104,7 +105,7 @@ export default function FiltersPage() {
                 >
                   <div className="w-12 h-12 rounded-full bg-muted overflow-hidden flex-shrink-0">
                     {creator.avatar_url ? (
-                      <img src={creator.avatar_url} alt="" className="w-full h-full object-cover" />
+                      <AvatarImg src={creator.avatar_url} alt="" className="w-full h-full object-cover" />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center text-muted-foreground font-bold">
                         {(creator.display_name || creator.username)?.[0]?.toUpperCase()}

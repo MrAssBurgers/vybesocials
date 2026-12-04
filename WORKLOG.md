@@ -1,3 +1,16 @@
+## December 4, 2026 - Design settings, avatars everywhere, Move Score chip (local, not published)
+
+- Design Your Vybe: corner style (Sharp/Rounded/Pill) and animation speed did nothing. `ThemeCustomizer.updateSetting` spread the old speed/corner state after the new value, so each click re-saved the previous choice. The new value now goes last. "None" speed now turns motion off app-wide (same rule as reduce motion). Verified on the local server: Pill set `--radius` to 1.25rem and stayed when speed changed; then restored the owner's Rounded/Normal.
+- Profile pictures: the owner's `avatar_url` is still a retired Supabase link. Only `ProfileAvatarImage` repaired it; the shared `AvatarImage` (profile header, comments, clips, about 140 files) passed it raw, so it fell back to the initial. `AvatarImage` now resolves every link the same way (`useAvatarSrc`: legacy Supabase links, bare storage paths, Firebase signing; blob:/data: previews untouched), and 16 raw `<img>` avatars use the new `AvatarImg`. Verified locally: profile header, post header and comment box show the photo; no broken or Supabase avatar images on Clips. Test: `avatar.resolve.test.tsx`.
+- Move Score chip on your profile: smaller (matches other chips, shows points and level), shows the last known score immediately (memory + device), keeps it through failed refreshes with three retries, and refreshes when the app regains focus. Hidden only when the server says it is not visible.
+- Challenge redeem ("could not be verified yet"): cause confirmed in code. `consumeChallengeReward` refuses while more than one `user_levels` row exists for the account (`challengeRewardAuthority.ts:359`), and the owner's account has two (39,360 XP and a 15 XP June leftover). Needs the owner's OK to back up and remove the 15 XP row; no code change.
+- Checks: lint, build, full tests (one known-flaky auth timing test failed once under load and passed 3 of 3 alone).
+
+Next three tasks
+1. Owner OK: back up and remove the leftover 15 XP `user_levels` row, then claim the pending rewards.
+2. Publish this and the Fitness work when the owner asks (rules diff first).
+3. Optional data cleanup: rewrite stored legacy Supabase `avatar_url` values to Firebase links so other apps and emails get working images too.
+
 ## December 4, 2026 - Fitness platform, phase 1-2 (local, not published)
 
 Owner brief: full Fitness upgrade, owner-only until the owner authorizes public availability. Phases: 1 access/navigation/design, 2 logging/offline/history, 3 guidance/progression/AI, 4 nutrition/progress, 5 cardio/recovery/integrations, 6 social/rewards/refinement.

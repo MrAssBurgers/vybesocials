@@ -8,6 +8,27 @@ import { useFastSignedUrl } from "@/hooks/useFastSignedUrl";
 import { getCachedSignedUrl, needsSigning } from "@/lib/signedUrlCache";
 import { normalizeMediaUrl } from "@/lib/mediaUrl";
 
+/**
+ * Resolves a stored avatar link the same way as ProfileAvatarImage: legacy Supabase links,
+ * bare storage paths and unsigned Firebase links all become loadable URLs.
+ * Local previews (blob:/data:) are returned as they are.
+ */
+export function useAvatarSrc(src: string | null | undefined): string | undefined {
+  const local = typeof src === 'string' && /^(blob:|data:)/i.test(src);
+  const signed = useFastSignedUrl(local ? null : src);
+  const normalized = local ? null : normalizeMediaUrl(src);
+  if (local) return src as string;
+  return signed || (normalized && !needsSigning(normalized) ? normalized : getCachedSignedUrl(normalized) || normalized) || undefined;
+}
+
+/** A plain <img> for avatars drawn outside the Avatar component. Renders nothing when there is no usable link. */
+export function AvatarImg({ src, ...props }: Omit<React.ImgHTMLAttributes<HTMLImageElement>, 'src'> & { src?: string | null }) {
+  const display = useAvatarSrc(src);
+  const [failed, setFailed] = React.useState<string | null>(null);
+  if (!display || failed === display) return null;
+  return <img {...props} src={display} onError={(e) => { setFailed(display); props.onError?.(e); }} />;
+}
+
 // Avatar with properly sized ring that matches the avatar container
 const Avatar = React.forwardRef<
   React.ElementRef<typeof AvatarPrimitive.Root>,
@@ -28,14 +49,17 @@ Avatar.displayName = AvatarPrimitive.Root.displayName;
 const AvatarImage = React.forwardRef<
   React.ElementRef<typeof AvatarPrimitive.Image>,
   React.ComponentPropsWithoutRef<typeof AvatarPrimitive.Image>
->(({ className, src, ...props }, ref) => (
-  <AvatarPrimitive.Image
-    ref={ref}
-    src={src}
-    className={cn("aspect-square h-full w-full object-cover", className)}
-    {...props}
-  />
-));
+>(({ className, src, ...props }, ref) => {
+  const display = useAvatarSrc(src);
+  return (
+    <AvatarPrimitive.Image
+      ref={ref}
+      src={display}
+      className={cn("aspect-square h-full w-full object-cover", className)}
+      {...props}
+    />
+  );
+});
 AvatarImage.displayName = AvatarPrimitive.Image.displayName;
 
 const AvatarFallback = React.forwardRef<

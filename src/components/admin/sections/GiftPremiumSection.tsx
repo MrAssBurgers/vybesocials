@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { AvatarImg } from '@/components/ui/avatar';
 import { Crown, Gift, Loader2, Search, X, Check, User } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -215,7 +216,7 @@ function GiftPremiumSectionForAccount({ uid, epoch, guard }: { uid: string; epoc
                     >
                       <div className="w-9 h-9 rounded-full bg-muted flex items-center justify-center overflow-hidden shrink-0">
                         {r.avatar_url ? (
-                          <img src={r.avatar_url} alt="" className="w-full h-full object-cover" />
+                          <AvatarImg src={r.avatar_url} alt="" className="w-full h-full object-cover" />
                         ) : (
                           <User className="h-4 w-4 text-muted-foreground" />
                         )}
@@ -256,7 +257,7 @@ function GiftPremiumSectionForAccount({ uid, epoch, guard }: { uid: string; epoc
               >
                 <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center overflow-hidden shrink-0">
                   {gift.avatar_url ? (
-                    <img src={gift.avatar_url} alt="" className="w-full h-full object-cover" />
+                    <AvatarImg src={gift.avatar_url} alt="" className="w-full h-full object-cover" />
                   ) : (
                     <User className="h-3.5 w-3.5 text-muted-foreground" />
                   )}
