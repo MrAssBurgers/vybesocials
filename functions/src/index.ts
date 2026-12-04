@@ -70,6 +70,7 @@ export * from './tokenMarketplace.js';
 export * from './reportModeration.js';
 export { publishStory, listVisibleStories, manageCloseFriends } from './storyPublish.js';
 export { readSocialFeed, readSocialPostPreviews, readSocialPostList } from './socialFeed.js';
+export { warmSocialReaders } from './warmSocialReaders.js';
 export { manageSavedSounds } from './soundSaved.js';
 export { manageSignInPreferences } from './securitySettings.js';
 export { manageNotificationPreferences } from './notificationPreferences.js';

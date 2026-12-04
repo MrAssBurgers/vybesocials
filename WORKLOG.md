@@ -12,15 +12,16 @@ Checks
 - Not verified signed in: a coach reply with web search, workout Start/Save, recipe save, a translated comment, Explore on a real account.
 
 On publish
-- Deploy `functions:gymBroCoach` only. Everything else is client.
+- Deploy `functions:gymBroCoach,functions:warmSocialReaders`. Everything else is client.
 - Commit 4b7a69e5 (WORKLOG) goes out with it.
 
-Open decision
-- Comments and feeds are still slow on the first open after idle (cold start, ~3 s on the preflight). `minInstances: 1` on `readPostComments` and `readSocialFeed` removes it but costs money every month.
+Cold starts (owner decision: warm-up ping from Firebase, not minInstances)
+- New scheduled function `warmSocialReaders` (`functions/src/warmSocialReaders.ts`) pings `readPostComments`, `readPostCommentCounts`, `readSocialFeed` and `readSocialPostList` signed out every 5 minutes, so one instance of each stays up (each serves 40 at once). The readers check auth first, so a ping reads no data. Cost: one more Cloud Scheduler job (~$0.10/month) plus free-tier invocations.
+- Checked before the change: a signed-out POST to `readPostComments` answered 401 in 4.4 s (cold), `readSocialFeed` in 0.07 s (warm).
 
 Next three tasks
 1. Publish, then check a signed-in coach chat ("build me a 30-minute workout", "look up…"), recipe save and a translated comment on a phone.
-2. Decide on `minInstances` for the comment/feed readers.
+2. After publish, open comments after 20+ idle minutes and confirm no ~3 s wait; `functions:log --only warmSocialReaders` should show no warnings.
 3. Add more catalog exercises for barbell, cable and kettlebell gyms so equipment beyond the four app gear types changes the workout.
 
 ## December 3, 2026 - Published 6f040e94: Fitness requests were all refused by App Check
