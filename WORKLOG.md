@@ -1,3 +1,17 @@
+## December 4, 2026 - Published 89a1a95b: figures, adaptive sets and rest, goal-shaped workouts, change-exercise picker, new recap, faster profile load
+
+- Owner said "Publish". Fast-forwarded `main` 274cedee..89a1a95b (8 commits: 904db1e3 profile loading, 8e4eb43a set-to-set weights, 2dd4a0c0 glow seam, 91ef5b79 goal-shaped workouts, dbb7ebf6 light-to-heavy sets, bf2e0e6c skeleton figures, f5cd3993 adaptive reps/rest and timer controls, 89a1a95b change-exercise picker and recap). No force-push.
+- Functions, deployed first because the new client sends goal-ordered plans: `moveWorkoutReward` (reward plan check now accepts any order where each move fills its own routine slot; a superset of what it accepted before) and `warmSocialReaders` (also pings `ensureAccountProfile`). Live source matched `origin/main`; the only differences were `functions/src/_shared/moveRewardPlan.ts` and `functions/src/warmSocialReaders.ts`. `gymBroCoach` imports only unchanged helpers from `moveRewardPlan.ts`, so it was not redeployed. No rules, indexes, Storage or native changes.
+- Hosting: "Deploy to Firebase Hosting on merge" run 47417845554 succeeded; live `version.json` reports `89a1a95`, entry `app-DXXQngh9.js`.
+- Live checks, read-only: signed-out `moveWorkoutReward` answers "Sign in required"; `ensureAccountProfile` 5.1 s cold right after deploy, 0.09 s after the warm job ran. Signed-in Today shows the plan workout (leg press 170 lb x 12 first) with the new figures; no console errors from the new build (older RetroactiveSync owner badge and extension message-channel errors are from earlier builds).
+- Not checked live: the change-exercise panel and the recap need an active or just-finished workout, which writes to the account; checked in the dev app instead. Not checked on the phone.
+- Design Critic: no session or channel available here, so the changes were not sent.
+
+Next three tasks
+1. On the phone: run a plan workout; check the changing reps, rest reasons and timer buttons, change an exercise, and read the recap at the end.
+2. Owner adds a birthday under Train so adult reserves and increases apply.
+3. Owner tries Redeem on a pending challenge; reconcile repo `firestore.rules` with live before any rules release.
+
 ## December 4, 2026 - Change-exercise picker and a new workout recap (local, not published)
 
 - Owner ask: redo the UI for changing a workout's exercise, and make the session recap look better and be more useful.
