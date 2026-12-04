@@ -1,3 +1,10 @@
+## December 4, 2026 - Hotfix 4f51e96c: challenge sync restored (regression from the 333a1b5b deploy)
+
+- Cause: deploying the challenge callables in 333a1b5b also released the prepared (not yet cut over) account-bound ledger path (`resolveTokenActor` -> `initializeTokenLedgerOwner`). Accounts with challenge history and no `_token_account_authority` owner row got `token-ownership-review`. Sync logs: all 200 until 06:00 UTC, mostly 400 from 06:08 to 06:19.
+- Fix (owner approved "Deploy hotfix"): `challengeProgress.ts` uses the unbound legacy actor unless the account already has a ledger owner row (one account got one at 06:12:59). Deployed `claimChallengeReward`, `syncMyChallengeProgress`, `incrementChallengeProgress`. Sync returned 200 at 06:31:42 and 06:31:48.
+- Owner's claims (read-only check, owner approved): two `user_levels` rows with `user_id` = the auth UID (39,360 XP level 54, and a June 17-18 leftover with 15 XP). `consumeChallengeReward` refuses when more than one level row exists. Proposed (not done, needs owner OK): back up and remove the 15 XP row. 12 unclaimed rewards: 10 have proof rows, 2 (October 4) do not.
+- Lesson: before deploying a function, check that its shared modules don't carry an unreleased cutover (compare with the last deployed revision).
+
 ## December 4, 2026 - Published 333a1b5b: challenge claims, gym equipment, plan writes workouts
 
 - Checks on 333a1b5b: lint, functions build, app build, full tests (592 files, 5672 tests passed). Deployed `claimChallengeReward`, `syncMyChallengeProgress`, `incrementChallengeProgress`, `rotateChallenges`, `scheduledRotateChallenges`, `gymBroCoach`. Fast-forwarded main d0545d6a..333a1b5b (includes 9b086325). "Deploy to Firebase Hosting on merge" run 47279104049 succeeded; `version.json` reports `333a1b5`.
