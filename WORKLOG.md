@@ -1,3 +1,18 @@
+## December 4, 2026 - Next set's reps and the rest timer adapt; timer reset and length controls (local, not published)
+
+- Owner ask: after set 1 and set 2, change the next set's reps from what was done, not just the weight; make timers fit each workout; let the timer be reset and set to any length; make it useful.
+- Reps: `repsAt` (Epley solved for reps) and `fitReps` in `moveProgression.ts`. After a set, the next set's planned reps move toward what today's estimate says fits its weight with the right reserve (goal reserve before a top or straight set, about 4 left before a build-up set). At most 2 either way. Easy sets only add reps; hard or short sets only remove them. Examples: under-18 leg press 140 x 12 easy -> 150 x 10 (weight capped at +10%, so reps fill in); adult 140 x 12 moderate -> 150 x 9; 140 x 3 hard -> 120 x 7; RDL 40 x 12 moderate -> set 2 is 40 x 10. Loaded lifts keep the plan's rep target (next week's progression reads it); the change is stored per set as the plan entry's optional `adjusted: { set, target }` (validated in `isMoveSession`; the reward server reads only exercise and set counts). The set screen says "Up from 8 to 10 reps after your last set."; finished build-up chips now show what was actually lifted.
+- Rest: `restFor` / `restAfter` in `moveWorkout.ts`. Loaded 6 reps or fewer 3 min; 7-12 reps 90 s (2 min for loaded squats and hinges); build-up sets 60-90 s; holds 60 s; bodyweight 60 s, core 45 s. Hard set +30 s (at least 2 min loaded); easy set -15 s except before a top set. Rest follows the set's planned purpose, not reps trimmed for fatigue. Moving to a new exercise rests for that exercise's first set. The rest screen says why ("Build-up set next, so a short rest: 1:30.").
+- Timer controls: `adjustTimer`, `resetTimer`, `setTimerLength` (5 s-10 min). Rest: -15 s, Reset, +15 s and lengths 0:30-4:00; your change is saved per exercise on this device (`restPrefs.ts`, localStorage `vybe.move.restAdjust.v1`, -3 to +3 min) and added to later rests for that exercise, with "Use VYBE's time" to clear it. Holds (planks): -5 s, Reset, +5 s. Warmup: -30 s, Reset, +30 s. Adding time to a finished timer starts it again.
+- Old rest tests updated to the new rules (easy build-up 75 s; hard 8-rep leg press 2:30).
+- Design Critic: no session or channel available here, so the plan was not sent.
+- Checks: new `moveAdapt.test.ts` (15 tests), workout screen test for the timer buttons, saved change, length pick, reset and the reps note. Checked live in the dev app with a mounted sample workout (RDL 40 x 12 moderate -> 40 x 10, rest 1:30 with reason, +15 s -> 1:45 with "Use VYBE's time", plank hold +5 s, 60 s rest before the plank). `npm run typecheck`, Functions `tsc`, `npm run lint`, `npm run build`, `npm run test` (5764 passed). Not checked signed in or on the phone.
+
+Next three tasks
+1. Owner says publish: deploy `moveWorkoutReward` and `warmSocialReaders` (diff against live first), then hosting.
+2. On the phone: run a plan workout and check the changing reps, rest reasons and timer buttons.
+3. Owner adds a birthday under Train so adult reserves and increases apply.
+
 ## December 4, 2026 - Exercise figures rebuilt as real skeletons (local, not published)
 
 - Owner ask: the workout stick figures looked off and their feet were backwards; make every move look the way real people do it, like a skeleton traced over a person.

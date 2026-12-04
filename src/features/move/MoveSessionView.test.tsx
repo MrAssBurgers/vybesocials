@@ -43,3 +43,39 @@ describe('light-to-heavy sets in a live workout', () => {
     expect((screen.getByRole('radio', { name: /Moderate/ }) as HTMLInputElement).checked).toBe(true);
   });
 });
+
+describe('rest timer controls and changed reps on the workout screen', () => {
+  const start = () => beginSets(createSession({ id: 'controls', routine: 'A', readiness: 'ready', minutes: 45, experience: 'regular', unit: 'lb', youth: false,
+    custom: [{ exerciseId: 'dumbbell-romanian-deadlift', sets: 3, target: 4 }] }));
+  const seconds = () => screen.getByRole('timer', { name: 'Rest remaining' }).textContent;
+
+  it('adds time, keeps your change for the exercise, picks a length, resets and shows the changed reps', () => {
+    localStorage.clear();
+    render(<Fixture initial={start()} youth={false}/>);
+    fireEvent.click(screen.getByRole('radio', { name: /Moderate/ }));
+    logIt('12', '40');
+    // 40 × 12 with a couple left: set 2 stays at 40 for 10 reps instead of 8.
+    expect(screen.getByText(/2 more reps than planned/)).toBeTruthy();
+    expect(screen.getByText(/Build-up set next/)).toBeTruthy();
+    expect(seconds()).toBe('1:30');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add 15 seconds' }));
+    expect(seconds()).toBe('1:45');
+    expect(JSON.parse(localStorage.getItem('vybe.move.restAdjust.v1')!)).toEqual({ 'dumbbell-romanian-deadlift': 15 });
+    expect(screen.getByText(/Includes your \+15 s/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '3:00' }));
+    expect(seconds()).toBe('3:00');
+    expect(screen.getByRole('button', { name: '3:00' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: /Use VYBE’s time/ }));
+    expect(seconds()).toBe('1:30');
+    expect(localStorage.getItem('vybe.move.restAdjust.v1')).toBe('{}');
+    fireEvent.click(screen.getByRole('button', { name: 'Take off 15 seconds' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Restart rest timer' }));
+    expect(seconds()).toBe('1:15');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Skip rest' }));
+    expect(screen.getByText('Up from 8 to 10 reps after your last set.')).toBeTruthy();
+    expect((screen.getByLabelText('Reps completed') as HTMLInputElement).placeholder).toBe('10');
+  });
+});

@@ -1,4 +1,4 @@
-import { learnTopSet, nextSet, prescribe, rampFor, setPlan } from './moveProgression';
+import { learnTopSet, nextSet, prescribe, rampFor, setPlan, type SetPlan, type SetReps } from './moveProgression';
 import { restRemainingMs, type RestTimerCheckpoint } from './restTimer';
 
 export type MoveRoutine = 'A' | 'B';
@@ -127,6 +127,8 @@ export interface MovePlanEntry {
   restSeconds: number;
   suggestedLoad: number | null;
   suggestion: string;
+  /** Reps for one upcoming set, changed by VYBE from how the set before it went. */
+  adjusted?: SetReps;
 }
 
 export interface MoveSetLog {
@@ -256,6 +258,51 @@ export function restForTarget(target: number, measure: Measure): number {
   return target <= 6 ? 180 : target <= 12 ? 90 : 60;
 }
 
+export interface RestPlan { seconds: number; why: string }
+const restText = (seconds: number) => seconds >= 60 && seconds % 60 === 0 ? seconds / 60 + ' min' : seconds > 60 ? Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') : seconds + ' s';
+/** Your own change to an exercise's rest, kept between -3 and +3 minutes in 5-second steps. */
+export const clampRestAdjust = (seconds: number) => Number.isFinite(seconds) ? Math.max(-180, Math.min(180, Math.round(seconds / 5) * 5)) : 0;
+
+/**
+ * Rest before a set, from what that set is and how the last one went (ACSM 2009; de Salles et al. 2009):
+ * - Loaded sets of 6 reps or fewer: 3 min. 7–12 reps: 90 s (2 min for big loaded leg moves: squats, hinges). More: 60 s.
+ * - Build-up sets before a top set: 60–90 s, since they are meant to be easy.
+ * - Holds: 60 s. Bodyweight sets: 60 s, core 45 s.
+ * - A hard set adds 30 s (at least 2 min for loaded lifts); an easy one takes 15 s off, except before a top set.
+ * - Your own change for that exercise (from the timer's buttons) is added last.
+ */
+export function restFor(exerciseId: string, next: Pick<SetPlan, 'target' | 'top' | 'ramp'>, effort: MoveEffort, mine = 0): RestPlan {
+  const ex = exerciseCatalog[exerciseId];
+  let seconds: number, why: string;
+  if (!ex || ex.measure === 'seconds') { seconds = 60; why = 'Holds recover quickly'; }
+  else if (!ex.usesLoad) { seconds = ex.movement === 'core' ? 45 : 60; why = ex.movement === 'core' ? 'Core sets recover quickly' : 'Bodyweight sets recover quickly'; }
+  else if (next.ramp && !next.top) { seconds = next.target >= 12 ? 60 : 90; why = 'Build-up set next, so a short rest'; }
+  else {
+    seconds = next.target <= 6 ? 180 : next.target <= 12 ? 90 : 60;
+    why = next.target <= 6 ? 'Heavy ' + (next.ramp ? 'top ' : '') + 'set of ' + next.target + ' next, so a full rest' : next.target + ' reps next';
+    if ((ex.movement === 'squat' || ex.movement === 'hinge') && next.target > 6 && next.target <= 12) { seconds += 30; why += ', plus 30 s for a big leg move'; }
+  }
+  if (effort === 'hard') { seconds = Math.max(seconds + 30, ex?.usesLoad ? 120 : 90); why += '. That set felt hard, so extra time'; }
+  else if (effort === 'easy' && !(next.ramp && next.top) && seconds > 45) { seconds -= 15; why += '. It felt easy, so 15 s less'; }
+  const yours = clampRestAdjust(mine);
+  const total = Math.max(15, Math.min(600, seconds + yours));
+  if (total !== seconds) why += '. Includes your ' + (total > seconds ? '+' : '−') + restText(Math.abs(total - seconds));
+  return { seconds: total, why: why + ': ' + restText(total) + '.' };
+}
+
+/** The rest after the last logged set: for the set that comes next, in this exercise or the next one. */
+export function restAfter(session: MoveSession, mine: Readonly<Record<string, number>> = {}): RestPlan | null {
+  const last = session.logs.at(-1);
+  if (!last) return null;
+  const entry = session.plan[last.planIndex];
+  const done = session.logs.filter(log => log.planIndex === last.planIndex).length;
+  const [index, set] = entry && done < entry.sets ? [last.planIndex, done] : [last.planIndex + 1, 0];
+  const next = session.plan[index];
+  if (!next) return null;
+  // Rest follows what the set is for (heavy, build-up, high reps), not reps trimmed for fatigue.
+  return restFor(next.exerciseId, setPlan({ ...next, adjusted: undefined }, set, session.unit), last.effort, mine[next.exerciseId] ?? 0);
+}
+
 /**
  * Turns a coach or plan workout into plan entries, in the order given. Each exercise takes its own
  * routine slot (so rewards still validate), swaps to an allowed alternative for that slot when
@@ -372,6 +419,8 @@ export interface MoveSetInput {
   method?: 'manual' | 'camera';
   /** Members under 18 (or unknown age) get smaller set-to-set jumps. Defaults to true. */
   youth?: boolean;
+  /** Your own rest changes by exercise, in seconds (from the rest timer's buttons). */
+  restAdjust?: Readonly<Record<string, number>>;
 }
 
 function validAmount(amount: unknown, measure: Measure): amount is number {
@@ -406,27 +455,28 @@ export function logSet(session: MoveSession, input: MoveSetInput, now = Date.now
   if (setNumber === entry.sets && session.exerciseIndex === session.plan.length - 1) {
     return { ...logged, status: session.skipped?.length?'partial':'completed', phase: 'summary', timer: null };
   }
-  // Light-to-heavy sets rest for the set that comes next: short before the next build-up set, long before the top set.
   const upcoming = setNumber < entry.sets ? setPlan(entry, setNumber, session.unit) : null;
-  const baseRest = upcoming?.ramp ? restForTarget(upcoming.target, ex.measure) : entry.restSeconds;
-  const restSeconds = log.effort === 'hard' ? Math.max(120, baseRest) : baseRest;
   let plan = log.effort === 'hard' ? session.plan.map((step, index) =>
     index < session.exerciseIndex ? step : {
       ...step, target: Math.min(step.target, exerciseCatalog[step.exerciseId].target), suggestedLoad: null,
       suggestion: 'That set felt hard. Keep the remaining sets comfortable or finish early.',
     }) : session.plan;
-  // More sets of this exercise to go: the set just logged sets the next one's weight or reps.
+  // More sets of this exercise to go: the set just logged sets the next one's weight and reps.
   const options = { unit: session.unit, youth: input.youth !== false, lighter: session.readiness === 'lighter' };
+  const { adjusted: _done, ...base } = entry;
   if (upcoming?.ramp) {
     const learned = learnTopSet(entry, setNumber - 1, log, options);
-    if (learned) plan = plan.map((step, index) => index !== session.exerciseIndex ? step : { ...entry, suggestedLoad: validLoad(learned.top) ? learned.top : null, suggestion: learned.reason });
+    if (learned) plan = plan.map((step, index) => index !== session.exerciseIndex ? step : { ...base, suggestedLoad: validLoad(learned.top) ? learned.top : null,
+      suggestion: learned.reason, adjusted: { set: setNumber, target: learned.reps } });
   } else {
-    const next = upcoming ? nextSet(entry, log, options) : null;
-    if (next) plan = plan.map((step, index) => index !== session.exerciseIndex ? step : {
-      ...entry, target: next.target, suggestedLoad: next.load != null && validLoad(next.load) ? next.load : null, suggestion: next.reason.slice(0, 500),
-    });
+    const next = upcoming ? nextSet({ ...entry, asked: setPlan(entry, setNumber - 1, session.unit).target }, log, options) : null;
+    // Loaded lifts keep the plan's rep target (next week's progression reads it); only the next set's reps change.
+    if (next) plan = plan.map((step, index) => index !== session.exerciseIndex ? step : ex.usesLoad && next.load != null
+      ? { ...base, suggestedLoad: validLoad(next.load) ? next.load : null, suggestion: next.reason.slice(0, 500), adjusted: { set: setNumber, target: next.target } }
+      : { ...base, target: next.target, suggestedLoad: next.load != null && validLoad(next.load) ? next.load : null, suggestion: next.reason.slice(0, 500) });
   }
-  return { ...logged, plan, phase: 'rest', timer: runningTimer(restSeconds, now) };
+  const rest = restAfter({ ...logged, plan }, input.restAdjust) ?? { seconds: entry.restSeconds };
+  return { ...logged, plan, phase: 'rest', timer: runningTimer(rest.seconds, now) };
 }
 
 export function nextAfterRest(session: MoveSession, now = Date.now()): MoveSession {
@@ -462,17 +512,41 @@ export function setTimer(session: MoveSession, timer: RestTimerCheckpoint, now =
 
 /** Adds rest time between sets. Bounded so a reopened app can never inflate a rest beyond ten minutes. */
 export const MAX_REST_MS = 10 * 60 * 1000;
-export function extendRest(session: MoveSession, addMs = 15000, now = Date.now()): MoveSession {
+const MIN_TIMER_MS = 5000;
+const adjustable = (session: MoveSession) => session.status === 'active' && !!session.timer && session.phase !== 'summary';
+
+/**
+ * Makes the running timer (warmup, rest or a hold) longer or shorter by `deltaMs`, keeping it between
+ * 5 seconds and 10 minutes. Adding time to a finished timer starts it again with just that time.
+ */
+export function adjustTimer(session: MoveSession, deltaMs: number, now = Date.now()): MoveSession {
   const timer = session.timer;
-  if (session.status !== 'active' || session.phase !== 'rest' || !timer || !Number.isSafeInteger(addMs) || addMs <= 0) return session;
+  if (!adjustable(session) || !timer || !Number.isSafeInteger(deltaMs) || deltaMs === 0) return session;
   const left = restRemainingMs(timer, now);
-  const durationMs = Math.min(MAX_REST_MS, timer.durationMs + addMs);
-  const added = durationMs - timer.durationMs;
-  if (left === 0 || added <= 0) return session;
-  const next: RestTimerCheckpoint = timer.state === 'running'
-    ? { state: 'running', durationMs, endsAtMs: now + left + added }
-    : { state: 'paused', durationMs, remainingMs: left + added };
+  const durationMs = Math.max(MIN_TIMER_MS, Math.min(MAX_REST_MS, timer.durationMs + deltaMs));
+  const remaining = Math.max(0, Math.min(durationMs, left + deltaMs));
+  if (durationMs === timer.durationMs && remaining === left) return session;
+  const running = timer.state === 'running' || (left === 0 && remaining > 0);
+  const next: RestTimerCheckpoint = running ? { state: 'running', durationMs, endsAtMs: now + remaining } : { state: 'paused', durationMs, remainingMs: remaining };
   return { ...session, updatedAt: now, timer: next };
+}
+
+/** Starts the timer over from its full length. */
+export function resetTimer(session: MoveSession, now = Date.now()): MoveSession {
+  const timer = session.timer;
+  if (!adjustable(session) || !timer) return session;
+  return { ...session, updatedAt: now, timer: runningTimer(timer.durationMs / 1000, now) };
+}
+
+/** Starts the timer again at a length you pick (5 seconds to 10 minutes). */
+export function setTimerLength(session: MoveSession, seconds: number, now = Date.now()): MoveSession {
+  if (!adjustable(session) || !Number.isInteger(seconds) || seconds * 1000 < MIN_TIMER_MS || seconds * 1000 > MAX_REST_MS) return session;
+  return { ...session, updatedAt: now, timer: runningTimer(seconds, now) };
+}
+
+export function extendRest(session: MoveSession, addMs = 15000, now = Date.now()): MoveSession {
+  if (session.phase !== 'rest' || !session.timer || addMs <= 0 || restRemainingMs(session.timer, now) === 0) return session;
+  return adjustTimer(session, addMs, now);
 }
 
 export function toggleTimer(session: MoveSession, now = Date.now()): MoveSession {
@@ -520,8 +594,11 @@ function validTimer(timer: unknown): timer is RestTimerCheckpoint {
 
 function validPlan(entry: unknown): entry is MovePlanEntry {
   if (!isRecord(entry) || typeof entry.exerciseId !== 'string' || !knownExercise(entry.exerciseId)) return false;
-  return onlyKeys(entry, ['exerciseId', 'sets', 'target', 'restSeconds', 'suggestedLoad', 'suggestion']) &&
-    boundedInt(entry.sets, 1, 10) && validAmount(entry.target, exerciseCatalog[entry.exerciseId].measure) &&
+  const measure = exerciseCatalog[entry.exerciseId].measure;
+  if ('adjusted' in entry && (!isRecord(entry.adjusted) || !onlyKeys(entry.adjusted, ['set', 'target']) ||
+    !boundedInt(entry.adjusted.set, 0, 9) || !validAmount(entry.adjusted.target, measure))) return false;
+  return onlyKeys(entry, ['exerciseId', 'sets', 'target', 'restSeconds', 'suggestedLoad', 'suggestion', 'adjusted']) &&
+    boundedInt(entry.sets, 1, 10) && validAmount(entry.target, measure) &&
     boundedInt(entry.restSeconds, 1, 600) && validLoad(entry.suggestedLoad) && typeof entry.suggestion === 'string' && entry.suggestion.length <= 500;
 }
 

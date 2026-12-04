@@ -212,7 +212,8 @@ describe('light-to-heavy sets', () => {
     expect(s.plan[0].suggestion).toContain('start light');
     s = logSet(s, { amount: 12, load: 40, unit: 'lb', effort: 'easy', youth: false }, now + 1);
     expect(s.plan[0]).toMatchObject({ target: 4, suggestedLoad: 80 });
-    expect(s.timer?.durationMs).toBe(90000);
+    // Build-up set next after an easy set: 90 s less 15.
+    expect(s.timer?.durationMs).toBe(75000);
     s = logSet(nextAfterRest(s, now + 2), { amount: 8, load: 60, unit: 'lb', effort: 'easy', youth: false }, now + 3);
     expect(s.timer?.durationMs).toBe(180000);
     s = logSet(nextAfterRest(s, now + 4), { amount: 4, load: 80, unit: 'lb', effort: 'moderate', youth: false }, now + 5);

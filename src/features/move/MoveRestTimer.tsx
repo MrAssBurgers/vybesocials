@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, type ReactNode } from 'react';
-import { Pause, Play, Plus, SkipForward } from 'lucide-react';
+import { Minus, Pause, Play, Plus, RotateCcw, SkipForward } from 'lucide-react';
 import { useTimerTone } from './MoveAudio';
 import { Button } from '@/components/ui/button';
 import { restRemainingMs, type RestTimerCheckpoint } from './restTimer';
@@ -15,12 +15,22 @@ type Props = {
   actionLabel?: string;
   /** Optional preview of what comes after this timer. */
   upNext?: ReactNode;
-  /** Adds 15 seconds. Only rest timers offer it; holds and cardio keep their target. */
-  onExtend?: () => void;
+  /** Why the timer is this long, shown under the dial. */
+  note?: ReactNode;
+  /** Seconds the minus and plus buttons take off or add. */
+  step?: number;
+  onAdjust?: (deltaSeconds: number) => void;
+  /** Starts the timer over from its full length. */
+  onReset?: () => void;
+  /** Quick lengths to pick from, in seconds. */
+  lengths?: readonly number[];
+  onLength?: (seconds: number) => void;
 };
 const MAX_MS = 10 * 60000;
+const MIN_MS = 5000;
+const lengthText = (s: number) => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 
-export function MoveRestTimer({ timer, onChange, onNextSet, label = 'Rest', actionLabel = 'Next set', upNext, onExtend }: Props) {
+export function MoveRestTimer({ timer, onChange, onNextSet, label = 'Rest', actionLabel = 'Next set', upNext, note, step = 15, onAdjust, onReset, lengths, onLength }: Props) {
   const [, refresh] = useReducer((tick: number) => tick + 1, 0);
   const remainingMs = restRemainingMs(timer, Date.now());
   const seconds = Math.ceil(remainingMs / 1000);
@@ -96,15 +106,27 @@ export function MoveRestTimer({ timer, onChange, onNextSet, label = 'Rest', acti
           <small aria-hidden="true">{phase === 'done' ? 'Ready' : phase === 'paused' ? 'Paused' : label}</small>
         </span>
       </div>
+      {note && <p className="move-rest__why">{note}</p>}
+      {(onAdjust || onReset) && <div className="move-rest__tune" role="group" aria-label={label + ' length'}>
+        {onAdjust && <Button type="button" variant="outline" className="move-rest__ghost" disabled={seconds === 0 || timer.durationMs <= MIN_MS} onClick={() => onAdjust(-step)} aria-label={'Take off ' + step + ' seconds'}>
+          <Minus aria-hidden />{step} s
+        </Button>}
+        {onReset && <Button type="button" variant="outline" className="move-rest__ghost" onClick={onReset} aria-label={'Restart ' + label.toLowerCase() + ' timer'}>
+          <RotateCcw aria-hidden />Reset
+        </Button>}
+        {onAdjust && <Button type="button" variant="outline" className="move-rest__ghost" disabled={timer.durationMs >= MAX_MS} onClick={() => onAdjust(step)} aria-label={'Add ' + step + ' seconds'}>
+          <Plus aria-hidden />{step} s
+        </Button>}
+      </div>}
+      {lengths && onLength && <div className="move-rest__lengths" role="group" aria-label={'Set ' + label.toLowerCase() + ' length'}>
+        {lengths.map(s => <button key={s} type="button" aria-pressed={timer.durationMs === s * 1000} onClick={() => onLength(s)}>{lengthText(s)}</button>)}
+      </div>}
       {upNext && <div className="move-rest__next">{upNext}</div>}
       <div className="move-rest__actions">
         <Button type="button" variant="outline" className="move-rest__ghost" disabled={seconds === 0} onClick={togglePause}>
           {timer.state === 'paused' ? <Play aria-hidden /> : <Pause aria-hidden />}
           {(timer.state === 'paused' ? 'Resume ' : 'Pause ') + label.toLowerCase()}
         </Button>
-        {onExtend && <Button type="button" variant="outline" className="move-rest__ghost" disabled={seconds === 0 || timer.durationMs >= MAX_MS} onClick={onExtend} aria-label="Add 15 seconds">
-          <Plus aria-hidden />15 s
-        </Button>}
         <Button type="button" className="move-rest__go" onClick={onNextSet}>{actionLabel}<SkipForward aria-hidden /></Button>
       </div>
     </section>

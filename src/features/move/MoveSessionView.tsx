@@ -4,17 +4,27 @@ import { Button } from '@/components/ui/button';
 import { MoveRestTimer } from './MoveRestTimer';
 import { ExerciseMotion } from './ExerciseMotion';
 import { restRemainingMs } from './restTimer';
-import { skipMovement, extendRest } from './moveWorkout';
+import { adjustTimer, resetTimer, restAfter, setTimerLength, skipMovement } from './moveWorkout';
+import { readRestAdjust, saveRestAdjust } from './restPrefs';
 import { dumbbellPairs, loadText, setPlan, type SetPlan } from './moveProgression';
 import { canUndoLastSet, describeSets, previousPerformance, undoLastSet, type PreviousPerformance } from './moveHistory';
 import { availableSubstitutions, beginSets, exerciseCatalog, finishCardio, finishPartial, logSet, nextAfterRest, setTimer, startCardio, substitute, toggleCardio, type MoveEffort, type MoveSession } from './moveWorkout';
 
-type Props = { session: MoveSession; change: (session: MoveSession) => void; busy: boolean; history?: MoveSession[]; youth?: boolean };
+type Props = { session: MoveSession; change: (session: MoveSession) => void; busy: boolean; history?: MoveSession[]; youth?: boolean; restAdjust?: Readonly<Record<string, number>> };
 const AutoCount = import.meta.env.VITE_MOVE_AUTO_COUNT === 'true'
   ? lazy(() => import('./MoveAutoCount').then(module => ({ default: module.MoveAutoCount })))
   : null;
 
 const restLines = ['Breathe. Shake it out.', 'Sip some water.', 'Reset your grip and posture.', 'Easy breaths. You earned this one.'];
+const restLengths = [30, 60, 90, 120, 180, 240] as const;
+
+/** The exercise the current rest is for: the next set of this one, or the first set of the next. */
+function restingFor(session: MoveSession): string | null {
+  const last = session.logs.at(-1);
+  if (!last) return null;
+  const done = session.logs.filter(log => log.planIndex === last.planIndex).length;
+  return session.plan[done < session.plan[last.planIndex].sets ? last.planIndex : last.planIndex + 1]?.exerciseId ?? null;
+}
 
 /** One pill per planned set, grouped by movement, so progress reads at a glance between sets. */
 function SetTrack({ session }: { session: MoveSession }) {
@@ -49,12 +59,20 @@ function UpNext({ session }: { session: MoveSession }) {
 
 const setLabel = (p: SetPlan, number: number, first: boolean) => p.ramp ? (p.top ? 'Top set' : 'Build-up set ' + number) : first ? 'Today' : 'This set';
 
-/** The light-to-heavy sets for this exercise, with the current one marked. */
-function RampLine({ plan, current, exerciseId, unit }: { plan: { exerciseId: string; sets: number; target: number; suggestedLoad: number | null }; current: number; exerciseId: string; unit: MoveSession['unit'] }) {
+/** The light-to-heavy sets for this exercise, with the current one marked. Finished sets show what you did. */
+function RampLine({ session }: { session: MoveSession }) {
+  const plan = session.plan[session.exerciseIndex], unit = session.unit, exerciseId = plan.exerciseId;
+  const done = session.logs.filter(log => log.planIndex === session.exerciseIndex);
+  const current = done.length;
   const sets = Array.from({ length: plan.sets }, (_, i) => setPlan(plan, i, unit));
   if (!sets[0].ramp) return null;
-  return <ol className="mv-ramp" aria-label="Light to heavy sets">{sets.map((p, i) => <li key={i} data-current={i === current || undefined} data-done={i < current || undefined}>
-    <b>{p.target} {exerciseCatalog[exerciseId]?.measure ?? 'reps'}</b><span>{p.load != null ? loadText(exerciseId, p.load, unit) : i === 0 ? 'light' : 'heavier'}</span></li>)}</ol>;
+  const measure = exerciseCatalog[exerciseId]?.measure ?? 'reps';
+  return <ol className="mv-ramp" aria-label="Light to heavy sets">{sets.map((p, i) => {
+    const log = done[i];
+    const amount = log ? log.amount : p.target, load = log ? (log.load != null && log.unit === unit ? log.load : null) : p.load;
+    return <li key={i} data-current={i === current || undefined} data-done={i < current || undefined}>
+      <b>{amount} {measure}</b><span>{load != null ? loadText(exerciseId, load, unit) : i === 0 ? 'light' : 'heavier'}</span></li>;
+  })}</ol>;
 }
 
 function UndoSet({ session, change, busy }: Props) {
@@ -69,6 +87,7 @@ export function MoveSessionView({ session, change, busy, history = [], youth }: 
   const exercise = exerciseCatalog[planned?.exerciseId];
   const setCount = session.logs.filter(log => log.planIndex === session.exerciseIndex).length;
   const [confirmEnd, setConfirmEnd] = useState(false);
+  const [restPrefs, setRestPrefs] = useState(readRestAdjust);
   if (!exercise) return <p role="alert">This movement is unavailable. Return to your workout history.</p>;
   const lastLog = session.logs.at(-1);
   const swaps = availableSubstitutions(session);
@@ -81,7 +100,9 @@ export function MoveSessionView({ session, change, busy, history = [], youth }: 
         <div className="mv-kicker"><Sparkles aria-hidden/>Step 1 · Wake up</div>
         <h2>Warmup</h2><p>Start with comfortable movement and a light practice set for your first exercise.</p>
         <ul className="mv-warm-list" aria-label="Warmup ideas"><li>Easy marching or walking</li><li>Arm circles both ways</li><li>A few slow bodyweight squats</li></ul>
-        {session.timer && <MoveRestTimer timer={session.timer} label="Warmup" actionLabel="Begin exercises" onChange={timer => change(setTimer(session,timer))} onNextSet={() => change(beginSets(session))} />}
+        {session.timer && <MoveRestTimer timer={session.timer} label="Warmup" actionLabel="Begin exercises" step={30}
+          onAdjust={d => change(adjustTimer(session, d * 1000))} onReset={() => change(resetTimer(session))}
+          onChange={timer => change(setTimer(session,timer))} onNextSet={() => change(beginSets(session))} />}
       </>}
       {session.phase === 'rest' && <>
         <div className="mv-logged-burst" aria-hidden="true"><span><Check/></span>{Array.from({length:8},(_,i)=><i key={i} style={{'--i':i} as CSSProperties}/>)}</div>
@@ -89,12 +110,21 @@ export function MoveSessionView({ session, change, busy, history = [], youth }: 
         <h2 className="mv-center">Rest before your next set</h2>
         {lastLog && lastLog.planIndex === session.exerciseIndex && setCount < planned.sets ? <>
           {(() => { const p = setPlan(planned, setCount, session.unit); return p.load != null && <p className="mv-today-target"><TrendingUp aria-hidden/><span>{p.top && p.ramp ? 'Next: top set' : 'Next set'}</span><strong>{loadText(planned.exerciseId, p.load, session.unit)} × {p.target}</strong></p>; })()}
-          <RampLine plan={planned} current={setCount} exerciseId={planned.exerciseId} unit={session.unit}/>
+          <RampLine session={session}/>
           {planned.suggestion && <p className="mv-note mv-note--coach">{planned.suggestion}</p>}
         </> : <p className="mv-center mv-soft">{restLines[session.logs.length % restLines.length]}</p>}
-        {session.timer && <MoveRestTimer timer={session.timer} upNext={<UpNext session={session}/>}
-          onExtend={() => change(extendRest(session))}
-          onChange={timer => change(setTimer(session,timer))} onNextSet={() => change(nextAfterRest(session))} />}
+        {session.timer && (() => {
+          const forId = restingFor(session);
+          const mine = forId ? restPrefs[forId] ?? 0 : 0;
+          const plan = restAfter(session, restPrefs), base = restAfter(session);
+          const keep = (seconds: number) => { if (forId) setRestPrefs(saveRestAdjust(forId, seconds)); };
+          return <MoveRestTimer timer={session.timer} upNext={<UpNext session={session}/>}
+            note={plan && <>{plan.why}{mine !== 0 && forId && base && <> <button type="button" className="mv-linkbtn" onClick={() => { keep(0); change(setTimerLength(session, base.seconds)); }}>Use VYBE’s time ({Math.floor(base.seconds / 60)}:{String(base.seconds % 60).padStart(2, '0')})</button></>}</>}
+            onAdjust={d => { change(adjustTimer(session, d * 1000)); keep(mine + d); }}
+            onReset={() => change(resetTimer(session))}
+            lengths={restLengths} onLength={seconds => { change(setTimerLength(session, seconds)); if (base) keep(seconds - base.seconds); }}
+            onChange={timer => change(setTimer(session,timer))} onNextSet={() => change(nextAfterRest(session))} />;
+        })()}
         <UndoSet session={session} change={change} busy={busy}/>
       </>}
       {session.phase === 'exercise' && <>
@@ -115,9 +145,11 @@ export function MoveSessionView({ session, change, busy, history = [], youth }: 
         </details>
         {planned.suggestion && <p className="mv-note mv-note--coach">{planned.suggestion}</p>}
         {current.load != null && <p className="mv-today-target"><TrendingUp aria-hidden/><span>{setLabel(current, setCount + 1, setCount === 0)}</span><strong>{loadText(planned.exerciseId, current.load, session.unit)} × {current.target}</strong></p>}
-        <RampLine plan={planned} current={setCount} exerciseId={planned.exerciseId} unit={session.unit}/>
+        <RampLine session={session}/>
         {previous && <p className="mv-previous"><History aria-hidden/><span>Last time ({new Date(previous.at).toLocaleDateString(undefined,{month:'short',day:'numeric'})})</span><strong>{describeSets(previous)}</strong></p>}
-        <SetForm key={session.id + ':' + session.exerciseIndex + ':' + setCount} session={session} busy={busy} change={change} previous={previous} youth={youth}/>
+        {planned.adjusted?.set === setCount && (() => { const was = setPlan({ ...planned, adjusted: undefined }, setCount, session.unit).target;
+          return was !== current.target && <p className="mv-note" role="status">{current.target > was ? 'Up' : 'Down'} from {was} to {current.target} {exercise.measure} after your last set.</p>; })()}
+        <SetForm key={session.id + ':' + session.exerciseIndex + ':' + setCount} session={session} busy={busy} change={change} previous={previous} youth={youth} restAdjust={restPrefs}/>
         <div className="mv-side-actions">
           {swaps.length > 0 && <label className="mv-swap"><Repeat2 aria-hidden/><span className="sr-only">Swap this exercise</span><select aria-label="Swap this exercise" value="" onChange={e => {if (e.target.value) change(substitute(session,e.target.value));}}>
             <option value="">Swap exercise…</option>{swaps.map(id => <option key={id} value={id}>{exerciseCatalog[id].name}</option>)}
@@ -138,7 +170,7 @@ const efforts: { value: MoveEffort; label: string; hint: string }[] = [
   { value: 'hard', label: 'Hard', hint: 'Near my limit' },
 ];
 
-function SetForm({session, busy, change, previous, youth}: Props & { previous?: PreviousPerformance | null }) {
+function SetForm({session, busy, change, previous, youth, restAdjust}: Props & { previous?: PreviousPerformance | null }) {
   const step = session.plan[session.exerciseIndex];
   const exercise = exerciseCatalog[step.exerciseId];
   const timed = exercise.measure === 'seconds';
@@ -169,14 +201,16 @@ function SetForm({session, busy, change, previous, youth}: Props & { previous?: 
       if (!Number.isSafeInteger(entered) || entered < 1) throw new Error('Enter the amount you completed.');
       const weight = load === '' ? undefined : Number(load);
       if (weight !== undefined && (!Number.isFinite(weight) || weight < 0)) throw new Error('Check the load you entered.');
-      change(logSet(session,{amount:entered,load:weight,unit:session.unit,effort,pain,method,youth}));
+      change(logSet(session,{amount:entered,load:weight,unit:session.unit,effort,pain,method,youth,restAdjust}));
     } catch (err) { setError(err instanceof Error ? err.message : 'Check this set.'); }
   }
   const label = (timed ? 'Seconds' : 'Reps') + ' completed' + (exercise.perSide ? ' per side' : '');
   return <>{AutoCount && step.exerciseId === 'bodyweight-squat' && <Suspense fallback={null}>
     <AutoCount exerciseId={step.exerciseId} onConfirm={count => {setAmount(String(count)); setMethod('camera');}}/>
   </Suspense>}<form className="mv-flow mv-setform" onSubmit={submit}>
-    {timed && session.timer && <MoveRestTimer label="Hold" actionLabel="Use elapsed time" timer={session.timer} onChange={t => change(setTimer(session,t))} onNextSet={() => {
+    {timed && session.timer && <MoveRestTimer label="Hold" actionLabel="Use elapsed time" timer={session.timer} step={5}
+      onAdjust={d => change(adjustTimer(session, d * 1000))} onReset={() => change(resetTimer(session))}
+      onChange={t => change(setTimer(session,t))} onNextSet={() => {
       const timer = session.timer!;
       const elapsed = Math.floor((timer.durationMs - restRemainingMs(timer,Date.now())) / (exercise.perSide ? 2000 : 1000));
       setAmount(elapsed > 0 ? String(elapsed) : '');

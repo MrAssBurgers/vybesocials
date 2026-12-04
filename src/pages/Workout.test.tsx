@@ -153,7 +153,8 @@ describe('manual workout route', { timeout: 20000 }, () => {
     await user.click(within(screen.getByRole('group', {name: 'Effort'})).getByRole('radio', {name: /hard/i}));
     await logReps(user, 8);
     expect(currentWorkout()?.logs[0]).toMatchObject({ amount: 8, load: 15, unit: 'kg', effort: 'hard' });
-    expect(currentWorkout()?.timer?.durationMs).toBe(120000);
+    // Leg press for 8 reps rests 2 min; a hard set adds 30 s.
+    expect(currentWorkout()?.timer?.durationMs).toBe(150000);
     await click(user, 'Finish early');
     await click(user, 'Keep training');
     expect(heading('Rest before your next set')).toBeVisible();

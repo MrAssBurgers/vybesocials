@@ -135,7 +135,8 @@ describe('movement and timer checkpoints', () => {
   it('extends rest after hard effort and preserves a painful set as partial', () => {
     const ex = beginSets(workout(), start);
     const hard = logSet(ex, { amount: 6, effort: 'hard' }, start);
-    expect(hard.timer?.durationMs).toBe(120000);
+    // Leg press for 8 reps rests 2 min; a hard set adds 30 s.
+    expect(hard.timer?.durationMs).toBe(150000);
     const result = logSet(nextAfterRest(hard, start + 120000), { amount: 2, effort: 'hard', pain: true }, start + 150000);
     expect(result.status).toBe('partial');
     expect(result.logs).toHaveLength(2);

@@ -65,6 +65,24 @@ export function estimatedMax(load: number, reps: number, effort: MoveEffort): nu
   return load * (1 + (reps + reserve[effort]) / 30);
 }
 
+/** Reps you could do at `load` and still have `left` in reserve, from an estimated max (Epley, solved for reps). */
+export function repsAt(max: number, load: number, left: number): number {
+  return load > 0 ? 30 * (max / load - 1) - left : Number.NaN;
+}
+
+/**
+ * The planned reps for the next set, moved toward what today's strength says fits its weight.
+ * At most 2 reps either way, so the set keeps its purpose (heavy stays heavy). An easy set only proves a
+ * floor, so it can add reps but never remove them; a hard or short set can remove reps but never add them.
+ */
+export function fitReps(planned: number, estimate: number, effort: MoveEffort, missed: boolean): number {
+  if (!Number.isFinite(estimate)) return planned;
+  let reps = Math.min(planned + 2, Math.max(planned - 2, Math.round(estimate)));
+  if (effort === 'easy' && !missed) reps = Math.max(planned, reps);
+  if (effort === 'hard' || missed) reps = Math.min(planned, reps);
+  return Math.max(1, Math.min(100, reps));
+}
+
 interface Exposure { session: MoveSession; sets: MoveSetLog[]; target: number }
 
 /** Finished or partial workouts where this exercise was actually logged, newest first. */
@@ -198,13 +216,13 @@ export interface NextSetOptions { unit: MoveUnit; youth: boolean; /** Lighter da
  * Bodyweight and timed moves: add a rep or two (5–10 s) when the set went past the target with reps
  * to spare, repeat it when it felt hard, and aim just past what you did after a miss.
  */
-export function nextSet(entry: { exerciseId: string; target: number }, set: { amount: number; load: number | null; unit: MoveUnit; effort: MoveEffort },
-  options: NextSetOptions): NextSet | null {
+export function nextSet(entry: { exerciseId: string; target: number; /** Reps the logged set asked for, when VYBE changed them. */ asked?: number },
+  set: { amount: number; load: number | null; unit: MoveUnit; effort: MoveEffort }, options: NextSetOptions): NextSet | null {
   const ex = exerciseCatalog[entry.exerciseId];
   if (!ex) return null;
   const { unit, youth, lighter } = options;
   const target = entry.target;
-  const missed = set.amount < target;
+  const missed = set.amount < (entry.asked ?? target);
 
   if (ex.usesLoad) {
     if (set.load == null || set.load <= 0) return null;
@@ -220,16 +238,20 @@ export function nextSet(entry: { exerciseId: string; target: number }, set: { am
     if (next < lower) next = Math.ceil(lower / step) * step;
     next = Math.min(2500, Math.round(next * 100) / 100);
     if (next <= 0 || (next > load && !canGoUp)) next = load;
+    // Weights only come in real steps, so the reps take up the rest: more when the jump was capped, fewer after a grind.
+    const reps = lighter ? Math.min(target, fitReps(target, repsAt(estimatedMax(load, set.amount, set.effort), next, goalReserve), set.effort, missed))
+      : fitReps(target, repsAt(estimatedMax(load, set.amount, set.effort), next, goalReserve), set.effort, missed);
     const was = fmt(load) + ' ' + unit + ' × ' + set.amount;
-    const plan = fmt(next) + ' ' + unit + ' × ' + target;
+    const plan = fmt(next) + ' ' + unit + ' × ' + reps;
     const left = goalReserve === 1 ? 'about 1 rep' : 'about ' + goalReserve + ' reps';
-    if (next > load) return { load: next, target, change: 'up', reason: was + ' ' + effortWords[set.effort] + ', so that weight is too light for ' + target +
+    if (next > load) return { load: next, target: reps, change: 'up', reason: was + ' ' + effortWords[set.effort] + ', so that weight is too light for ' + target +
       ' reps. Next set: ' + plan + ', stopping with ' + left + ' left.' };
-    if (next < load) return { load: next, target, change: 'down', reason: (missed ? 'You got ' + set.amount + ' of ' + target + ' at ' + fmt(load) + ' ' + unit + '.'
+    if (next < load) return { load: next, target: reps, change: 'down', reason: (missed ? 'You got ' + set.amount + ' of ' + (entry.asked ?? target) + ' at ' + fmt(load) + ' ' + unit + '.'
       : was + ' felt hard.') + ' Next set: ' + plan + ' so you finish every rep with ' + left + ' left.' };
-    return { load: next, target, change: 'hold', reason: missed ? 'You got ' + set.amount + ' of ' + target + ' at ' + fmt(load) + ' ' + unit + '. Stay at ' + plan + '.'
-      : set.effort === 'hard' ? was + ' felt hard. Stay at ' + plan + ' and keep the form clean.'
+    return { load: next, target: reps, change: 'hold', reason: missed ? 'You got ' + set.amount + ' of ' + (entry.asked ?? target) + ' at ' + fmt(load) + ' ' + unit + '. Next set: ' + plan + '.'
+      : set.effort === 'hard' ? was + ' felt hard. Next set: ' + plan + ' and keep the form clean.'
       : lighter && ideal > load ? 'Lighter day: stay at ' + plan + ' even though it felt good.'
+      : reps > target ? was + ' ' + effortWords[set.effort] + '. Same weight, more reps: ' + plan + '.'
       : was + ' was right where it should be. Stay at ' + plan + '.' };
   }
 
@@ -265,7 +287,14 @@ export function rampFor(exerciseId: string, sets: number, top: number): Ramp | n
 
 /** The reps and weight for one set (0-based) of a plan entry, from its top-set target and weight. */
 export interface SetPlan { target: number; load: number | null; ramp: Ramp | null; index: number; top: boolean }
-export function setPlan(entry: { exerciseId: string; sets: number; target: number; suggestedLoad: number | null }, index: number, unit: MoveUnit): SetPlan {
+/** Reps for one set that VYBE changed from the plan after the set before it. */
+export interface SetReps { set: number; target: number }
+type PlanEntryLike = { exerciseId: string; sets: number; target: number; suggestedLoad: number | null; adjusted?: SetReps };
+export function setPlan(entry: PlanEntryLike, index: number, unit: MoveUnit): SetPlan {
+  const plan = plannedSet(entry, index, unit);
+  return entry.adjusted && entry.adjusted.set === plan.index ? { ...plan, target: entry.adjusted.target } : plan;
+}
+function plannedSet(entry: PlanEntryLike, index: number, unit: MoveUnit): SetPlan {
   const ramp = rampFor(entry.exerciseId, entry.sets, entry.target);
   const i = Math.max(0, Math.min(index, entry.sets - 1));
   if (!ramp) return { target: entry.target, load: entry.suggestedLoad, ramp: null, index: i, top: true };
@@ -284,14 +313,14 @@ export function setPlan(entry: { exerciseId: string; sets: number; target: numbe
  * Same strength estimate as `nextSet`; at most +25% (+10% under 18) or −20% per set; no rise on a lighter day.
  * First time with no top weight: an easy first set sets the top at about twice its weight.
  */
-export function learnTopSet(entry: { exerciseId: string; sets: number; target: number; suggestedLoad: number | null }, index: number,
-  set: { amount: number; load: number | null; unit: MoveUnit; effort: MoveEffort }, options: NextSetOptions): { top: number; reason: string } | null {
+export function learnTopSet(entry: PlanEntryLike, index: number,
+  set: { amount: number; load: number | null; unit: MoveUnit; effort: MoveEffort }, options: NextSetOptions): { top: number; reps: number; reason: string } | null {
   const ramp = rampFor(entry.exerciseId, entry.sets, entry.target);
   if (!ramp || index >= ramp.reps.length - 1 || set.load == null || set.load <= 0) return null;
   const { unit, youth, lighter } = options;
   const load = convertMoveLoad(set.load, set.unit, unit);
   const step = loadStep(entry.exerciseId, unit);
-  const wanted = ramp.reps[index];
+  const wanted = entry.adjusted?.set === index ? entry.adjusted.target : ramp.reps[index];
   const missed = set.amount < wanted;
   const goalReserve = youth ? 3 : entry.target <= 6 ? 1 : 2;
   const implied = estimatedMax(load, set.amount, set.effort) / (1 + (entry.target + goalReserve) / 30);
@@ -313,7 +342,12 @@ export function learnTopSet(entry: { exerciseId: string; sets: number; target: n
   top = Math.min(2500, Math.max(step, roundTo(top, step)));
   if (current != null && current > 0 && top > current && !canGoUp) top = current;
   const nextIndex = index + 1;
-  const next = setPlan({ ...entry, suggestedLoad: top }, nextIndex, unit);
+  const planned = plannedSet({ ...entry, suggestedLoad: top }, nextIndex, unit);
+  // Build-up sets stay easy (about 4 left); the top set leaves the goal's reserve.
+  let reps = planned.load == null ? planned.target
+    : fitReps(planned.target, repsAt(estimatedMax(load, set.amount, set.effort), planned.load, planned.top ? goalReserve : 4), set.effort, missed);
+  if (lighter) reps = Math.min(reps, planned.target);
+  const next = { ...planned, target: reps };
   const nextText = (next.load != null ? loadText(entry.exerciseId, next.load, unit) + ' × ' : '') + next.target;
   const which = next.top ? 'your top set. Stop with about ' + (goalReserve === 1 ? '1 rep' : goalReserve + ' reps') + ' left.' : 'still building up.';
   const was = loadText(entry.exerciseId, load, unit) + ' × ' + set.amount;
@@ -321,7 +355,9 @@ export function learnTopSet(entry: { exerciseId: string; sets: number; target: n
     : top > current ? was + ' ' + effortWords[set.effort] + ', so your top set goes up to ' + fmt(top) + ' ' + unit + '.'
     : top < current ? (missed ? 'You got ' + set.amount + ' of ' + wanted + ' at ' + fmt(load) + ' ' + unit : was + ' felt harder than planned') + ', so your top set comes down to ' + fmt(top) + ' ' + unit + '.'
     : was + ' ' + effortWords[set.effort] + '. Right on track.';
-  return { top, reason: (lead + ' Next set: ' + nextText + ', ' + which).slice(0, 500) };
+  const repNote = reps > planned.target ? ' (' + (reps - planned.target) + ' more rep' + (reps - planned.target === 1 ? '' : 's') + ' than planned, since that weight is light for you today)'
+    : reps < planned.target ? ' (' + (planned.target - reps) + ' fewer rep' + (planned.target - reps === 1 ? '' : 's') + ' than planned, to keep your form)' : '';
+  return { top, reps, reason: (lead + ' Next set: ' + nextText + repNote + ', ' + which).slice(0, 500) };
 }
 
 /** Short label like "3 × 5 @ 200 lb" for lists. */
