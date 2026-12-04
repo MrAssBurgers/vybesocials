@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { BatteryMedium, Dumbbell, Eye, Zap } from 'lucide-react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { BatteryMedium, Dumbbell, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ExerciseThumb } from './ExerciseMotion';
 import { createSession, exerciseCatalog, moveRoutines, type MoveCustomExercise, type MoveSession } from './moveWorkout';
@@ -24,33 +24,45 @@ export function MoveSetup({ entries, onStart, onCancel, busy, youth, preset, gym
   const gymKey = gymGear.join(',');
   useEffect(() => { if (!gearTouched && gymKey) setEquipment(gymKey.split(',')); }, [gymKey, gearTouched]);
   const [restricted, setRestricted] = useState<string[]>(last?.restrictedIds ?? []);
-  const [preview,setPreview]=useState<MoveSession|null>(null);
   const [error, setError] = useState('');
+  // The exact session Start will create, rebuilt as you change any choice, so what you see is what you do.
+  const live = useMemo(() => {
+    try {
+      const weight = bodyWeight === '' || !(Number(bodyWeight) > 0) ? null : {value:Number(bodyWeight),unit:bodyUnit};
+      return createSession({ id: 'preview', routine, unit, experience, minutes, daysPerWeek:days, bodyWeight:weight, equipment, restrictedIds: restricted, readiness, history: entries, youth, preferredExercise:preset?.swap, custom: preset?.custom });
+    } catch { return null; }
+  }, [routine, unit, experience, minutes, days, bodyWeight, bodyUnit, equipment, restricted, readiness, entries, youth, preset]);
+  const planned = preset?.custom?.map(item => item.exerciseId).filter(id => exerciseCatalog[id]) ?? [];
+  const swapped = live ? planned.filter(id => !live.plan.some(step => step.exerciseId === id)) : [];
   function toggle(values: string[], value: string) {
     return values.includes(value) ? values.filter(item => item !== value) : [...values, value];
   }
-  function prepare(previewOnly: boolean) {
+  function prepare() {
     setError('');
     try {
       const weight = bodyWeight === '' ? null : {value:Number(bodyWeight),unit:bodyUnit};
       if (weight && (!Number.isFinite(weight.value) || weight.value <= 0)) throw new Error('Check your optional body weight.');
       const session = createSession({ routine, unit, experience, minutes, daysPerWeek:days, bodyWeight:weight, equipment, restrictedIds: restricted, readiness, history: entries, youth, preferredExercise:preset?.swap, custom: preset?.custom });
       if (!session.plan.length) { setError('No movements fit these choices. Review your equipment and exclusions.'); return; }
-      if(previewOnly)setPreview(session);
-      else onStart(session);
+      onStart(session);
     } catch (err) { setError(err instanceof Error ? err.message : 'Could not prepare this session.'); }
   }
-  return <form className="mv-panel mv-flow" onSubmit={(event:FormEvent)=>{event.preventDefault();prepare(false);}} onChangeCapture={()=>setPreview(null)}>
+  const moves = live && <section className="mv-buddy mv-flow mv-setup__moves" aria-label="Your session">
+    <h3>{planned.length ? 'Today’s moves from your plan' : 'Your ' + minutes + '-minute session'}</h3>
+    <ol className="mv-plan-list">{live.plan.map(step => { const ex = exerciseCatalog[step.exerciseId]; return <li key={step.exerciseId}><ExerciseThumb id={step.exerciseId}/><div>
+      <b>{ex.name}</b> · {step.sets} × {step.target} {ex.measure}{ex.perSide ? ' per side' : ''}{step.suggestedLoad != null ? ' @ ' + step.suggestedLoad + ' ' + live.unit : ''}</div></li>; })}</ol>
+    {swapped.length > 0 && <p className="mv-note" role="status">{swapped.map(id => exerciseCatalog[id].name).join(', ')} {swapped.length === 1 ? 'was' : 'were'} swapped because the equipment for {swapped.length === 1 ? 'it' : 'them'} isn’t ticked below. Tick it to keep your plan.</p>}
+  </section>;
+  return <form className="mv-panel mv-flow" onSubmit={(event:FormEvent)=>{event.preventDefault();prepare();}}>
     <h2>{preset?.title ? preset.title : 'Plan your session'}</h2>
-    {!!preset?.custom?.length && <p className="mv-setup__coach">Built by GymBro: {preset.custom.map(item => exerciseCatalog[item.exerciseId]?.name).filter(Boolean).join(' · ')}. Exercises swap automatically for equipment you don't have.</p>}
-    <fieldset><legend>Strength routine</legend><div className="mv-routines">
+    {planned.length > 0 ? moves : <fieldset><legend>Strength routine</legend><div className="mv-routines">
       {(['A','B'] as const).map(id => <label key={id} className="mv-routine">
         <input type="radio" name="routine" checked={routine === id} onChange={() => setRoutine(id)} />
         <span className="mv-routine__name">Workout {id}{last?.routine && last.routine !== id && <small>Up next</small>}</span>
         <span className="mv-routine__strip">{moveRoutines[id].slice(0,4).map(ex => <ExerciseThumb key={ex} id={ex}/>)}</span>
         <small className="mv-routine__list">{moveRoutines[id].slice(0,3).map(ex => exerciseCatalog[ex]?.name).join(' · ')}…</small>
       </label>)}
-    </div></fieldset>
+    </div></fieldset>}
     <fieldset><legend>How do you feel?</legend><div className="mv-readiness">
       <label className="mv-ready-card"><input type="radio" name="readiness" value="ready" checked={readiness === 'ready'} onChange={() => setReadiness('ready')}/><Zap aria-hidden/><b>Ready to train</b><small>Full planned session</small></label>
       <label className="mv-ready-card"><input type="radio" name="readiness" value="lighter" checked={readiness === 'lighter'} onChange={() => setReadiness('lighter')}/><BatteryMedium aria-hidden/><b>I want a lighter day</b><small>Fewer sets, same rest</small></label>
@@ -73,10 +85,7 @@ export function MoveSetup({ entries, onStart, onCancel, busy, youth, preset, gym
     <details className="mv-details"><summary>Movements to avoid {restricted.length > 0 && '(' + restricted.length + ')'}</summary>
       <div className="mv-chips">{Object.entries(exerciseCatalog).map(([id, exercise]) => <label key={id} className="mv-choice"><input type="checkbox" checked={restricted.includes(id)} onChange={() => setRestricted(toggle(restricted,id))}/>{exercise.name}</label>)}</div>
     </details>
-    <Button variant="outline" type="button" onClick={()=>prepare(true)}><Eye aria-hidden/>Preview my session</Button>
-    {preview&&<section className="mv-buddy mv-flow" aria-label="Personalized session preview"><h3>Your {minutes}-minute plan</h3>
-      <p>Start with a 3-minute warmup. Your {readiness==='lighter'?'lighter day':'session length'}, experience, equipment and movement choices shape this session.</p>
-      <ol className="mv-plan-list">{preview.plan.map(step=>{const ex=exerciseCatalog[step.exerciseId];return <li key={step.exerciseId}><ExerciseThumb id={step.exerciseId}/><div><b>{ex.name}</b> · {step.sets} × {step.target} {ex.measure}{ex.perSide?' per side':''}<p>{ex.cues[0]} Rest {step.restSeconds} seconds between sets.</p></div></li>;})}</ol></section>}
+    {planned.length === 0 && moves}
     {error && <p role="alert">{error}</p>}
     <div className="mv-actions mv-dock"><Button className="mv-go" type="submit" disabled={busy}><Dumbbell aria-hidden />Start warmup</Button><Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button></div>
   </form>;

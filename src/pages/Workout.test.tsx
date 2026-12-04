@@ -5,17 +5,17 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HomeToolsHeader } from '@/components/home/HomeToolsHeader';
 import { AreaSwitch } from '@/components/home/VybeAreas';
-import { createSession, isMoveSession, type MoveSession } from '@/features/move/moveWorkout';
+import { createSession, finishPartial, isMoveSession, type MoveSession } from '@/features/move/moveWorkout';
 import { useMoveJournal } from '@/features/move/useMoveJournal';
 import WorkoutPage from './Workout';
 
 type Journal = ReturnType<typeof useMoveJournal>;
 type User = ReturnType<typeof userEvent.setup>;
 vi.mock('@/features/move/movePreview',()=>({canUseMove:(uid:string)=>uid==='alice',MOVE_OWNER_PREVIEW:true}));
-const { auth, journal } = vi.hoisted(() => ({ auth: vi.fn(), journal: vi.fn() }));
+const { auth, journal, docs } = vi.hoisted(() => ({ auth: vi.fn(), journal: vi.fn(), docs: new Map<string, unknown>() }));
 vi.mock('@/lib/auth', () => ({ useAuth: auth }));
 vi.mock('@/features/move/useMoveJournal', () => ({ useMoveJournal: journal }));
-vi.mock('@/lib/firebase/firestoreDb', () => ({ getDocument: async () => null }));
+vi.mock('@/lib/firebase/firestoreDb', () => ({ getDocument: async (_path: string, id: string) => docs.get(id) ?? null }));
 vi.mock('@/features/move/moveService', async importOriginal => ({
   ...await importOriginal<typeof import('@/features/move/moveService')>(),
   moveCall: async (name:string, _owner:unknown, input:{action:string}) => name==='moveWorkoutReward' ? {fitnessXp:4,totalFitnessXp:4} :
@@ -72,6 +72,7 @@ async function logReps(user: User, amount: number) {
 }
 beforeEach(() => {
   saved.clear();
+  docs.clear();
   deniedSave = false;
   cloudError = null;
   vi.clearAllMocks();
@@ -219,5 +220,21 @@ describe('manual workout route', { timeout: 20000 }, () => {
     expect(closed).toMatchObject({ status: 'partial', logs: [] });
     await click(user, 'Workout dashboard');
     expect(screen.queryByText(/Workout A · .* · Partial/)).toBeNull();
+  });
+  it("starts the saved plan's own moves even when an earlier workout had no equipment", async () => {
+    const user = userEvent.setup();
+    const bodyweight = finishPartial(createSession({ id: 'bodyweight', now: Date.now() - 3 * 86400000, routine: 'B', readiness: 'ready', minutes: 30, experience: 'new', unit: 'lb', equipment: [] }), Date.now() - 3 * 86400000);
+    saved.set(JSON.stringify(['alice', 'profile-alice']), [bodyweight]);
+    docs.set('saved-plan', { source: 'ai-plan', minutes: 45, equipment: [], updatedAt: Date.now(),
+      workouts: { A: { title: 'Gym day A', custom: [{ exerciseId: 'leg-press', sets: 2, target: 10 }, { exerciseId: 'dumbbell-bench-press', sets: 2, target: 10 }] },
+        B: { title: 'Gym day B', custom: [{ exerciseId: 'goblet-squat-to-bench', sets: 2, target: 10 }] } } });
+    render(router());
+    expect(await screen.findByText(/Gym day/)).toBeVisible();
+    await click(user, 'Start a workout');
+    const moves = screen.getByRole('region', { name: 'Your session' });
+    expect(within(moves).getByText('Leg press')).toBeVisible();
+    expect(within(moves).queryByText('Bodyweight squat')).toBeNull();
+    await click(user, 'Start warmup');
+    expect(currentWorkout()!.plan.map(p => p.exerciseId)).toEqual(['leg-press', 'dumbbell-bench-press']);
   });
 });

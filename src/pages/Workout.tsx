@@ -183,7 +183,9 @@ export function MoveWorkspace({uid, profileId}: {uid: string; profileId: string}
       if(plan.roomId)void shareProgress(owner,plan.roomId,active).catch(()=>setSocialNotice('Could not sync buddy progress.'));
       return;
     }
-    setRoom(plan.roomId??null);setPreset({...plan,equipment});setSetup(true);setSelectedId(null);
+    // A planned workout already fits your gear: keep every machine and weight it names so nothing swaps to a bodyweight move.
+    const gear=plan.custom?.length?[...new Set([...(equipment??[]),...plan.custom.flatMap(e=>exerciseCatalog[e.exerciseId]?.equipment??[])])]:equipment;
+    setRoom(plan.roomId??null);setPreset({...plan,equipment:gear});setSetup(true);setSelectedId(null);
   }
   const plan=preset??readSharedPlan(params)??{routine:'A' as const,minutes:30};
   const openBuddy=(p:BuddyPlan)=>{setPreset(p);setSelectedId(null);setSetup(false);setTab('Community');};

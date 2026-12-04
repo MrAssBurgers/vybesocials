@@ -1,3 +1,15 @@
+## December 4, 2026 - Published 7dfe8ebc; plan Start keeps the plan's own moves (local, not published)
+
+- Published 7dfe8ebc (owner said "Publish it"): fast-forwarded `main`; web-only change, so no functions, rules or native builds. Live `version.json` reported it after about 7.5 minutes. Read-only live check: Today shows "Your plan changed, so this is the updated workout" with leg press, dumbbell RDL, dumbbell bench, supported row, dead bug and forearm plank in place of the stale bodyweight Workout A. Start was not pressed (that writes to the account).
+- Owner report: Start showed squats although the plan listed leg press. Cause: the setup screen built the workout from the ticked equipment boxes (from the plan's saved equipment, or the last workout's, which can be empty) while showing the standard routine cards, so every machine move silently swapped to a bodyweight one (leg press to bodyweight squat).
+- Fix: starting any plan workout (Today, Train, Coach, saved/shared plans) now adds the equipment its own moves need, so the plan's moves start as written. The setup screen shows a live list of the exact moves Start will create (with today's weights), hides the A/B picker for plan workouts, and explains any swap if you untick equipment. Replaces the separate "Preview my session" button.
+- Checks: full tests (5711 passed, new page test with an empty-equipment plan and a bodyweight-only history), lint, build.
+
+Next three tasks
+1. Publish when the owner asks, then confirm on vybehub.app that Start opens leg press.
+2. Owner adds a birthday in Fitness so adult progression limits apply.
+3. Owner tries Redeem on a pending challenge; reconcile repo `firestore.rules` with live before any rules release.
+
 ## December 4, 2026 - Plan updates reach the workout; progression engine (local, not published)
 
 - Bug (confirmed read-only on vybehub.app): Today showed "In progress · Workout A · 0 sets" with the old bodyweight moves although the saved plan (updated 15:21Z) uses leg press, dumbbell RDL, bench and row. An untouched active workout survived plan changes, and every Start button reopened it.
