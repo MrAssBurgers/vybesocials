@@ -1,4 +1,16 @@
-## December 3, 2026 - Local (not published): live signed-in check, caption translation fix, plain coach replies
+## December 3, 2026 - Published afeedfea: caption translation fix, plain coach replies
+
+Publish
+- Checks on afeedfea: lint, functions build, app build, full tests (5662 passed). Deployed `translateCaptions` and `gymBroCoach` (updates). Fast-forwarded main 10870c68..afeedfea (includes 2cca656f). Hosting succeeded (~12 min) and `version.json` reports `afeedfe`.
+- Live, signed in: the four Russian captions on Home now show in English ("Beautiful?", "Can I have the checkmark please", …) with "Translated from Russian", and are saved on the device. A coach web lookup came back as plain text with an acsm.org source, but took 28 s on the freshly deployed (cold) revision, versus 12 s before.
+- Not verified: a translated comment (no foreign-language comment was available).
+
+Next three tasks
+1. If coach lookups stay slow, add `gymBroCoach` to `warmSocialReaders` or lower the web-search budget.
+2. Owner: add the real equipment for The Rec at The Lakefront under My plan → Add equipment.
+3. Look into the "Creator Platform Rules QA" workflow, which fails on every push.
+
+## (Details) live signed-in check, caption translation fix, plain coach replies
 
 Live check of 10870c68 (owner signed in on desktop Chrome)
 - Home and Explore load with no "Unable to load". After a reload, server calls finish by 1.2 s and the main content paints at 2.9 s. The first open right after sign-in took 5-12 s ("Loading your profile…", the app reloads once).
