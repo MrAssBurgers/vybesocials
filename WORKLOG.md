@@ -1,3 +1,10 @@
+## December 4, 2026 - Removed the duplicate XP level row (owner approved "Yes")
+
+- Backed up `user_levels/7a3c3bd3-2eae-4565-9ea0-ef5637e1074f` (15 XP, level 1, no profile_id, last changed June 18, 2026) to `C:/Users/barro/Documents/vybe-backups/user_levels-7a3c3bd3-2eae-4565-9ea0-ef5637e1074f-2026-12-04.json` (raw Firestore REST document, restorable), then deleted it with an updateTime precondition.
+- Main row `user_levels/5dd990ce-3ada-4259-baba-770d549cbacc` unchanged (39,360 XP, level 54). The account now has one level row, so `consumeChallengeReward` no longer refuses on the duplicate check.
+- Read-only recheck: binding active; no ledger owner, verified-XP or boost rows. 15 unclaimed rewards: 13 have grant rows; the two October 4 dailies have none and should be retired as ended rather than paid.
+- Not verified: an actual claim. Left to the owner to press Redeem.
+
 ## December 4, 2026 - Design settings, avatars everywhere, Move Score chip (local, not published)
 
 - Design Your Vybe: corner style (Sharp/Rounded/Pill) and animation speed did nothing. `ThemeCustomizer.updateSetting` spread the old speed/corner state after the new value, so each click re-saved the previous choice. The new value now goes last. "None" speed now turns motion off app-wide (same rule as reduce motion). Verified on the local server: Pill set `--radius` to 1.25rem and stayed when speed changed; then restored the owner's Rounded/Normal.
