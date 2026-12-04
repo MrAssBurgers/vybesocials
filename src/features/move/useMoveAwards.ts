@@ -23,7 +23,12 @@ export function useMoveAwards(owner:MoveOwner,onAward:()=>void) {
         const receipt=await moveCall<Award>('moveWorkoutReward',owner,{action:'awardSet',sessionId:session.id,ordinal:slot,exerciseId:log.exerciseId,amount:log.amount});
         if(live.current){setNotice('+'+receipt.fitnessXp+' fitness XP'+(receipt.limit?' · '+receipt.limit+' limit reached':'')+'.');setRetry(null);onAward();}
       }
-    }).catch(()=>{if(live.current){setNotice('Workout saved. Fitness XP has not been confirmed.');setRetry(old=>old??{session,ordinal});}});
+    }).catch(error=>{
+      if(!live.current)return;
+      // An undone set that is logged again keeps the XP already counted for that planned slot.
+      if(/already has a different result/.test(error instanceof Error?error.message:'')){setNotice('Set updated. XP for this set was already counted.');setRetry(null);return;}
+      setNotice('Workout saved. Fitness XP has not been confirmed.');setRetry(old=>old??{session,ordinal});
+    });
   }
   function skip(session:MoveSession) {
     const skipped=session.skipped?.at(-1);

@@ -170,7 +170,9 @@ export function planWorkouts(plan: WeeklyPlan): PlanWorkout[] {
   });
 }
 
-export type SavedPlanWorkouts = { minutes: 15 | 30 | 45 | 60; equipment: string[]; workouts: Partial<Record<MoveRoutine, { title: string; custom: MoveCustomExercise[] }>> };
+export type SavedPlanDay = { kind: PlanDayKind; title: string; minutes: number; routine?: MoveRoutine };
+export type SavedPlanWorkouts = { minutes: 15 | 30 | 45 | 60; equipment: string[]; workouts: Partial<Record<MoveRoutine, { title: string; custom: MoveCustomExercise[] }>>; schedule?: SavedPlanDay[] };
+const dayKinds: PlanDayKind[] = ['strength', 'cardio', 'intervals', 'mobility', 'rest'];
 
 /** Reads the plan generator's saved workouts from `move_preferences/saved-plan`; anything malformed is dropped. */
 export function cleanSavedWorkouts(value: unknown): SavedPlanWorkouts | null {
@@ -187,5 +189,13 @@ export function cleanSavedWorkouts(value: unknown): SavedPlanWorkouts | null {
   }
   if (!workouts.A && !workouts.B) return null;
   const equipment = Array.isArray(v.equipment) ? v.equipment.filter((id): id is string => typeof id === 'string').slice(0, 20) : [];
-  return { minutes, equipment, workouts };
+  // Monday-first week from the generator. Older saved plans have none.
+  const raw = Array.isArray(v.schedule) ? v.schedule : [];
+  const schedule = raw.length === 7 ? raw.map(d => {
+    const day = (d ?? {}) as Record<string, unknown>;
+    const kind = dayKinds.includes(day.kind as PlanDayKind) ? day.kind as PlanDayKind : 'rest';
+    return { kind, title: typeof day.title === 'string' ? day.title.slice(0, 60) : 'Rest', minutes: Number.isFinite(day.minutes) ? Math.max(0, Math.min(180, Number(day.minutes))) : 0,
+      ...(day.routine === 'A' || day.routine === 'B' ? { routine: day.routine as MoveRoutine } : {}) };
+  }) : undefined;
+  return { minutes, equipment, workouts, ...(schedule ? { schedule } : {}) };
 }

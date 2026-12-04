@@ -75,7 +75,8 @@ export function MoveAIPlan({ owner, youth, onStart }: { owner: MoveOwner; youth:
     if (!list.length) return;
     const first = list[0];
     const saved = { routine: first.routine, minutes: next.input.minutes, days: Math.min(3, Math.max(1, next.strengthDays)), title: first.title, custom: first.exercises,
-      workouts: Object.fromEntries(list.map(w => [w.routine, { title: w.title, custom: w.exercises }])), source: 'ai-plan', equipment: next.equipment, updatedAt: Date.now(), version: 3 };
+      workouts: Object.fromEntries(list.map(w => [w.routine, { title: w.title, custom: w.exercises }])), source: 'ai-plan', equipment: next.equipment,
+      schedule: next.week.map(d => ({ kind: d.kind, title: d.title, minutes: d.minutes, ...(d.routine ? { routine: d.routine } : {}) })), updatedAt: Date.now(), version: 4 };
     try {
       await setDocument('profiles/' + owner.profileId + '/move_preferences', 'saved-plan', saved, false);
       setApplied('Your workouts now follow this plan: ' + first.dose + '.');

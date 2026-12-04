@@ -7,7 +7,8 @@ import { Button } from '@/components/ui/button';
 import { VYBELogo } from '@/components/ui/VYBELogo';
 import { UsernameSetup } from '@/components/onboarding/UsernameSetup';
 import { InterestPicker } from '@/components/onboarding/InterestPicker';
-import { StartingAreaPicker, type AreaPath } from '@/components/home/VybeAreas';
+import { StartingAreaPicker, areaPathFor } from '@/components/home/VybeAreas';
+import { saveAreaPreference, type AreaPreference } from '@/features/move/fitnessDay';
 import { CreatorSuggestions } from '@/components/onboarding/CreatorSuggestions';
 import { ProfileSetup } from '@/components/onboarding/ProfileSetup';
 import { AgeSetup } from '@/components/onboarding/AgeSetup';
@@ -205,8 +206,8 @@ function OnboardingFlow({ onInviteNavigate, isInviteMode = false }: OnboardingPr
   const username = usernameDraft ?? usableSuggestion;
   const usernameValid = usernameDraft === null ? !!usableSuggestion : checkedUsernameValid;
   const [interests, setInterests] = useState<string[]>([]);
-  const [chosenArea, setStartingArea] = useState<AreaPath>('/home');
-  const startingArea = canUseMove(user?.id) ? chosenArea : '/home';
+  const [areaPreference, setAreaPreference] = useState<AreaPreference>('social');
+  const startingArea = canUseMove(user?.id) ? areaPathFor(areaPreference) : '/home';
   const [following, setFollowing] = useState<string[]>([]);
   const [profileData, setProfileData] = useState({
     firstName: '',
@@ -424,6 +425,7 @@ function OnboardingFlow({ onInviteNavigate, isInviteMode = false }: OnboardingPr
     if (isInviteMode && onInviteNavigate) {
       onInviteNavigate('home');
     } else {
+      if (user?.id && canUseMove(user.id)) saveAreaPreference(user.id, areaPreference);
       navigate(getPostLoginPath(startingArea), { replace: true });
     }
   }
@@ -538,7 +540,7 @@ function OnboardingFlow({ onInviteNavigate, isInviteMode = false }: OnboardingPr
       case 3:
         return (
           <div className="space-y-6">
-            {!isInviteMode && canUseMove(user?.id) && <StartingAreaPicker value={startingArea} onChange={setStartingArea} />}
+            {!isInviteMode && canUseMove(user?.id) && <StartingAreaPicker value={areaPreference} onChange={setAreaPreference} />}
             <InterestPicker selected={interests} onChange={setInterests} optional={startingArea === '/workout'} />
             {interests.length >= 3 && (
               <div className="space-y-2">

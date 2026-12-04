@@ -106,6 +106,11 @@ service cloud.firestore {
         && profile.data.get('is_deleted', false) == false && profile.data.get('deleted_at', null) == null
         ? candidate : '';
     }
+    // Fitness (VYBE MOVE) owner-only preview, December 4, 2026. Mirrors functions/src/_shared/movePreview.ts.
+    function fitnessPreview() {
+      return signedIn() && request.auth.uid == '703760a8-1245-4fc1-b242-32619ecc0ef3';
+    }
+
     function ownsProfileId(pid) {
       let profile = pid is string && pid.size() > 0 ? get(/databases/$(database)/documents/profiles/$(pid)) : null;
       let direct = get(/databases/$(database)/documents/profiles/$(uid()));
@@ -382,7 +387,7 @@ service cloud.firestore {
     match /profiles/{userId}/{collectionId}/{documentId}/{sub=**} {
       allow read, write: if signedIn() && (
         // Fitness journal and preferences: the profile owner only, not admins.
-        (collectionId in ['move_sessions','move_preferences'] && ownsProfileId(userId))
+        (collectionId in ['move_sessions','move_preferences'] && fitnessPreview() && ownsProfileId(userId))
         || (!(collectionId in ['move_sessions','move_preferences']) && (ownsProfileId(userId) || isAdmin())));
     }
 

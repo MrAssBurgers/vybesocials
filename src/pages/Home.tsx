@@ -1,6 +1,7 @@
 import { canUseMove } from '@/features/move/movePreview';
 import { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { shouldOpenFitnessFirst } from '@/components/home/VybeAreas';
 import { useQueryClient } from '@tanstack/react-query';
 import { useInfiniteFollowingPosts, usePersonalizedFeed } from '@/hooks/useInfinitePosts';
 import { useSocialFeed } from '@/hooks/useSocialFeed';
@@ -61,6 +62,10 @@ export default function HomePage({ isInviteMode = false }: HomePageProps) {
   const { user, profile, loading: authLoading, refreshProfile } = useAuth();
   const profileId = getEffectiveProfileId(profile?.id);
   const [activeTab, setActiveTab] = useState('foryou');
+  // People who chose Fitness as their start area land there when the app opens.
+  useEffect(() => {
+    if (!isInviteMode && user?.id && canUseMove(user.id) && shouldOpenFitnessFirst(user.id)) navigate('/workout', { replace: true });
+  }, [user?.id, isInviteMode, navigate]);
   const { showAds } = useShowAds();
   const { hasNewPosts, clearNewPosts } = useNewPostsBanner();
   const [customizerOpen, setCustomizerOpen] = useState(false);

@@ -11,30 +11,37 @@ import { moveCall,defaultSettings,type ScoreSummary } from '@/features/move/move
 import { useMoveAwards } from '@/features/move/useMoveAwards';
 import { MoveAudioProvider } from '@/features/move/MoveAudio';
 import { MoveReceipt } from '@/features/move/MoveReceipt';
-import { Activity, ArrowLeft, ArrowRight, CheckCheck, CirclePause, ClipboardList, Clock3, Dumbbell, Flame, History, Layers, Medal, Sparkles, Sun, Timer, TrendingUp, UserRound, Users, Zap, type LucideIcon } from 'lucide-react';
+import { Activity, Apple, ArrowLeft, ArrowRight, CheckCheck, CirclePause, Clock3, Dumbbell, Flame, History, Layers, Medal, Settings2, Sparkles, Sun, Timer, TrendingUp, Users, Zap, type LucideIcon } from 'lucide-react';
+import { FitnessToday } from '@/features/move/FitnessToday';
+import { FitnessFuel } from '@/features/move/FitnessFuel';
+import { ExerciseLibrary } from '@/features/move/ExerciseLibrary';
+import { FitnessRecords } from '@/features/move/FitnessRecords';
+import { useFitnessDay } from '@/features/move/fitnessDay';
 import { ExerciseThumb } from '@/features/move/ExerciseMotion';
 import { moveRoutines, exerciseCatalog, type MoveCustomExercise } from '@/features/move/moveWorkout';
 import { loadGymProfile, type GymProfile } from '@/features/move/moveGym';
-import { AreaSwitch } from '@/components/home/VybeAreas';
+import { AreaSwitch, StartingAreaPicker, markAreaOpened } from '@/components/home/VybeAreas';
+import { readAreaPreference, saveAreaPreference, type AreaPreference } from '@/features/move/fitnessDay';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/auth';
 import { useMoveJournal } from '@/features/move/useMoveJournal';
 import { type MoveSession } from '@/features/move/moveWorkout';
 import { MoveSessionView, MoveSummary } from '@/features/move/MoveSessionView';
 import { MoveSetup } from '@/features/move/MoveSetup';
-import { MoveWeek } from '@/features/move/MoveWeek';
 import { MoveImport } from '@/features/move/MoveImport';
 import { MoveAIPlan, PLAN_SAVED_EVENT } from '@/features/move/MoveAIPlan';
 import { cleanSavedWorkouts, type SavedPlanWorkouts } from '@/features/move/movePlanEngine';
 import '@/features/move/move-workout.css';
 import '@/features/move/move-motion.css';
 import '@/features/move/move-redesign.css';
+import '@/features/move/move-fitness.css';
 import { calculateAgeFromDateOfBirth } from '@/lib/adPrivacy';
 import { getDocument } from '@/lib/firebase/firestoreDb';
 import { BetaBadge } from '@/components/ui/beta-badge';
 
 const formatSetCount = (n: number) => n + (n === 1 ? ' set' : ' sets');
-const dashboardTabs: Array<[string, LucideIcon]> = [['Today', Sun], ['My plan', ClipboardList], ['Progress', TrendingUp], ['GymBro', Users], ['Coach', Sparkles], ['You', UserRound]];
+// Main sections. Coach and Settings open from the header so they are one tap away everywhere.
+const dashboardTabs: Array<[string, LucideIcon]> = [['Today', Sun], ['Train', Dumbbell], ['Fuel', Apple], ['Progress', TrendingUp], ['Community', Users]];
 const HISTORY_PREVIEW = 4;
 function weekSets(entries: MoveSession[], now = new Date()) {
   const monday = new Date(now); monday.setHours(0,0,0,0); monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7);
@@ -52,7 +59,10 @@ export default function WorkoutPage() {
 export function MoveWorkspace({uid, profileId}: {uid: string; profileId: string}) {
   const [params]=useSearchParams();
   const owner={uid,profileId};
-  const [tab,setTab]=useState(params.has('buddy')||params.has('lobby')?'GymBro':params.has('score')?'Progress':readSharedPlan(params)?'My plan':'Today');
+  const [tab,setTab]=useState(params.has('buddy')||params.has('lobby')?'Community':params.has('score')?'Progress':readSharedPlan(params)?'Train':'Today');
+  const fitnessDay=useFitnessDay(owner);
+  const [areaPreference,setAreaPreference]=useState<AreaPreference>(()=>readAreaPreference(uid));
+  useEffect(()=>{markAreaOpened();},[]);
   const [aiPlan,setAiPlan]=useState<SavedPlanWorkouts|null>(null);
   const [preset,setPreset]=useState<(BuddyPlan & {equipment?:string[];custom?:MoveCustomExercise[];title?:string})|undefined>();
   const [gym,setGym]=useState<GymProfile|null>(null);
@@ -151,8 +161,18 @@ export function MoveWorkspace({uid, profileId}: {uid: string; profileId: string}
     setRoom(plan.roomId??null);setPreset({...plan,equipment});setSetup(true);setSelectedId(null);
   }
   const plan=preset??readSharedPlan(params)??{routine:'A' as const,minutes:30};
-  const openBuddy=(p:BuddyPlan)=>{setPreset(p);setSelectedId(null);setSetup(false);setTab('GymBro');};
+  const openBuddy=(p:BuddyPlan)=>{setPreset(p);setSelectedId(null);setSetup(false);setTab('Community');};
   const syncLabels = {loading:'Checking your account',synced:'Saved to your account',pending:'Saved on this device · sync pending',syncing:'Syncing to your account',offline:'Offline · sync pending',conflict:'Two copies need review',error:'Sync needs attention'};
+  const historyCard = <section className="mv-panel mv-history">
+    <div className="mv-line"><h2>Workout history</h2><History aria-hidden/></div>
+    {history.length === 0 ? <p>Your finished and partial workouts will appear here.</p> :
+      <ul className="mv-history-list">{(allHistory ? history : history.slice(0, HISTORY_PREVIEW)).map(item => <li key={item.id}><button type="button" onClick={() => openEntry(item.id)}>
+        {item.status === 'completed' ? <CheckCheck aria-hidden/> : <CirclePause aria-hidden/>}
+        <span><strong>Workout {item.routine}</strong><small>{new Date(item.startedAt).toLocaleDateString(undefined,{month:'short',day:'numeric'})} · {formatSetCount(item.logs.length)} · {item.status === 'partial' ? 'Partial' : 'Completed'}{item.provenance === 'imported' ? ' · Imported' : ''}</small></span><ArrowRight aria-hidden/>
+      </button></li>)}</ul>}
+    {history.length > HISTORY_PREVIEW && <button type="button" className="mv-more" aria-expanded={allHistory} onClick={() => setAllHistory(v => !v)}>{allHistory ? 'Show fewer' : 'Show all ' + history.length + ' workouts'}</button>}
+    {journal.entries.filter(item => item.status === 'active' && item.id !== active?.id).map(item => <Button variant="outline" key={item.id} onClick={() => openEntry(item.id)}>Resume workout {item.routine} · {new Date(item.startedAt).toLocaleDateString()}</Button>)}
+  </section>;
   const heading = setup ? 'Get ready' : selected ? (selected.status === 'active' ? 'Your session' : 'Session recap') : 'VYBE MOVE';
   return <MoveAudioProvider enabled={settings.sounds}><main className="mv-page page-scroll-fix" data-celebrations={settings.celebrations}>
     <div className="mv-wrap">
@@ -160,20 +180,29 @@ export function MoveWorkspace({uid, profileId}: {uid: string; profileId: string}
         <AreaSwitch />}
       <header className="mv-title"><div className="mv-title__row"><div className="mv-brand"><Activity aria-hidden/><span>{setup || selected ? 'VYBE MOVE' : 'Training'}</span><BetaBadge /></div>
         {summary?.visible && summary.points != null && !setup && !selected && <button type="button" className="mv-score-chip" onClick={()=>setTab('Progress')} aria-label={'Move Score ' + summary.points + ', fitness level ' + (summary.level ?? 1) + '. Open progress'}>
-          <Medal aria-hidden/><b>{summary.points}</b><span>Lv {summary.level ?? 1}</span></button>}</div>
+          <Medal aria-hidden/><b>{summary.points}</b><span>Lv {summary.level ?? 1}</span></button>}
+        {!setup && !selected && <div className="mv-headtools">
+          <button type="button" className="mv-headbtn" aria-pressed={tab==='Coach'} onClick={()=>setTab(tab==='Coach'?'Today':'Coach')}><Sparkles aria-hidden/><span>Coach</span></button>
+          <button type="button" className="mv-headbtn" aria-pressed={tab==='You'} aria-label="Fitness settings" onClick={()=>setTab(tab==='You'?'Today':'You')}><Settings2 aria-hidden/></button></div>}</div>
         <h1 ref={title} tabIndex={-1}>{heading}</h1></header>
       {(!journal.ready && !journal.entries.length) ? <p role="status">Loading workouts…</p> : <>
-        {!setup&&!selected&&<nav className="mv-tabs" aria-label="Fitness dashboard">{dashboardTabs.map(([name,Icon])=><button key={name} aria-pressed={name===tab} onClick={()=>setTab(name)}><Icon aria-hidden/>{name}</button>)}</nav>}
+        {!setup&&!selected&&<nav className="mv-tabs mv-tabs--five" aria-label="Fitness sections">{dashboardTabs.map(([name,Icon])=><button key={name} aria-pressed={name===tab} aria-current={name===tab?'page':undefined} onClick={()=>setTab(name)}><Icon aria-hidden/>{name}</button>)}</nav>}
         {setup ? <MoveSetup entries={journal.entries} preset={preset} gym={gym} onStart={save} onCancel={dashboard} busy={busy} youth={youth}/> :
-          selected ? (selected.status === 'active' ? <MoveSessionView session={selected} busy={busy || journal.conflicts.some(item => item.id === selected.id)} change={save}/> : <MoveSummary session={selected} busy={busy} change={save}/>) :
-          tab==='GymBro'?<GymBro owner={owner} initialFriend={params.get('buddy')??undefined} plan={plan} onTrain={openPlan} activeRoom={room} onBind={setRoom} onLeave={()=>setRoom(null)}/>:
+          selected ? (selected.status === 'active' ? <MoveSessionView session={selected} history={journal.entries} busy={busy || journal.conflicts.some(item => item.id === selected.id)} change={save}/> : <MoveSummary session={selected} busy={busy} change={save}/>) :
+          tab==='Community'?<div className="mv-flow mv-tab-pane"><GymBro owner={owner} initialFriend={params.get('buddy')??undefined} plan={plan} onTrain={openPlan} activeRoom={room} onBind={setRoom} onLeave={()=>setRoom(null)}/><MoveRankings owner={owner}/></div>:
+          tab==='Fuel'?<FitnessFuel owner={owner} youth={youth}/>:
           tab==='Coach'?<MoveCoach owner={owner} progress={weeklyRhythm(journal.entries)} style={settings.style} onPlan={openPlan}/>:
-          tab==='My plan'?<div className="mv-flow mv-tab-pane"><MoveAIPlan owner={owner} youth={youth} onStart={openPlan}/><MovePlanShare owner={owner} plan={plan} onStart={openPlan} onBuddy={openBuddy}/></div>:
-          tab==='You'?<FitnessSettings key={JSON.stringify(settings)} owner={owner} settings={settings} onSave={setSettings}/>:
+          tab==='Train'?<div className="mv-flow mv-tab-pane"><MoveAIPlan owner={owner} youth={youth} onStart={openPlan}/><ExerciseLibrary owner={owner} entries={journal.entries} ownedGear={aiPlan?.equipment.length?aiPlan.equipment:gym?.equipment??[]}/><MovePlanShare owner={owner} plan={plan} onStart={openPlan} onBuddy={openBuddy}/><MoveImport entries={journal.entries} onSave={journal.save}/></div>:
+          tab==='You'?<div className="mv-flow mv-tab-pane"><FitnessSettings key={JSON.stringify(settings)} owner={owner} settings={settings} onSave={setSettings}/>
+            <section className="mv-panel mv-flow"><StartingAreaPicker legend="When VYBE opens, start in" value={areaPreference} onChange={v=>{setAreaPreference(v);saveAreaPreference(uid,v);}}/><p className="mv-soft mv-small">Saved on this device. You can always switch between Social and Fitness at the top.</p></section></div>:
           tab==='Progress'?<div className="mv-flow mv-tab-pane"><ScoreCard summary={target&&target!==profileId?otherScore:summary}/>
-            <MoveMilestones entries={journal.entries}/><MoveRankings owner={owner}/></div>:
-            <div className="mv-dashboard">
-              <section className="mv-hero" data-active={!!active || undefined}>
+            <FitnessRecords entries={journal.entries}/><MoveMilestones entries={journal.entries}/>{historyCard}</div>:
+            <FitnessToday uid={uid} fitness={fitnessDay} entries={journal.entries} plan={aiPlan} hasActive={!!active} onTab={setTab} onCoach={()=>setTab('Coach')}
+              history={historyCard} highlights={<>{(() => { const r = weeklyRhythm(journal.entries); return <ul className="mv-stats" aria-label="Your training stats">
+                <li><Flame aria-hidden/><b>{r.finished}</b><span>Workouts done</span></li>
+                <li><Layers aria-hidden/><b>{weekSets(journal.entries)}</b><span>Sets this week</span></li>
+                <li><Timer aria-hidden/><b>{r.cardioMinutes}</b><span>Cardio min</span></li></ul>; })()}<RhythmRing entries={journal.entries}/></>}
+              hero={<section className="mv-hero" data-active={!!active || undefined}>
                 <div className="mv-lanes" aria-hidden="true"><i/><i/><i/><i/></div>
                 <div className="mv-kicker"><Dumbbell aria-hidden/>{active ? 'In progress' : 'Guided strength'}</div>
                 <h2>{active ? 'Pick up where you left off.' : 'Your next workout.'}</h2>
@@ -186,25 +215,7 @@ export function MoveWorkspace({uid, profileId}: {uid: string; profileId: string}
                 <Button size="lg" className="mv-cta" onClick={() => { if (active) { openEntry(active.id); return; } const r = journal.entries[0]?.routine === 'A' ? 'B' : 'A'; const planned = aiPlan?.workouts[r];
                   if (planned) openPlan({ routine: r, minutes: aiPlan!.minutes, custom: planned.custom, title: planned.title }, aiPlan!.equipment.length ? aiPlan!.equipment : undefined);
                   else {setRoom(null);setPreset(undefined);setSetup(true);} }}>{active ? 'Resume workout' : 'Start a workout'}<ArrowRight aria-hidden/></Button>
-              </section>
-              {(() => { const r = weeklyRhythm(journal.entries); return <ul className="mv-stats" aria-label="Your training stats">
-                <li><Flame aria-hidden/><b>{r.finished}</b><span>Workouts done</span></li>
-                <li><Layers aria-hidden/><b>{weekSets(journal.entries)}</b><span>Sets this week</span></li>
-                <li><Timer aria-hidden/><b>{r.cardioMinutes}</b><span>Cardio min</span></li></ul>; })()}
-              <RhythmRing entries={journal.entries}/>
-              <section className="mv-panel mv-history">
-                <div className="mv-line"><h2>Workout history</h2><History aria-hidden/></div>
-                {history.length === 0 ? <p>Your finished and partial workouts will appear here.</p> :
-                  <ul className="mv-history-list">{(allHistory ? history : history.slice(0, HISTORY_PREVIEW)).map(item => <li key={item.id}><button type="button" onClick={() => openEntry(item.id)}>
-                    {item.status === 'completed' ? <CheckCheck aria-hidden/> : <CirclePause aria-hidden/>}
-                    <span><strong>Workout {item.routine}</strong><small>{new Date(item.startedAt).toLocaleDateString(undefined,{month:'short',day:'numeric'})} · {formatSetCount(item.logs.length)} · {item.status === 'partial' ? 'Partial' : 'Completed'}{item.provenance === 'imported' ? ' · Imported' : ''}</small></span><ArrowRight aria-hidden/>
-                  </button></li>)}</ul>}
-                {history.length > HISTORY_PREVIEW && <button type="button" className="mv-more" aria-expanded={allHistory} onClick={() => setAllHistory(v => !v)}>{allHistory ? 'Show fewer' : 'Show all ' + history.length + ' workouts'}</button>}
-                {journal.entries.filter(item => item.status === 'active' && item.id !== active?.id).map(item => <Button variant="outline" key={item.id} onClick={() => openEntry(item.id)}>Resume workout {item.routine} · {new Date(item.startedAt).toLocaleDateString()}</Button>)}
-              </section>
-              <MoveWeek entries={journal.entries}/>
-              <MoveImport entries={journal.entries} onSave={journal.save}/>
-            </div>}
+              </section>}/>}
       </>}
       {selected&&selected.status!=='active'&&<MovePlanShare owner={owner} plan={{routine:selected.routine,minutes:selected.availableMinutes??30}} session={selected} onStart={openPlan} onBuddy={openBuddy}/>}
       {selected&&selected.status!=='active'&&<MoveReceipt key={selected.id} owner={owner} session={selected} revision={scoreRevision}/>}

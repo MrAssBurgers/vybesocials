@@ -1,13 +1,14 @@
 import { lazy, Suspense, useEffect, useState, type CSSProperties, type FormEvent } from 'react';
-import { Check, CheckCheck, ChevronDown, Flag, Minus, Plus, Repeat2, SkipForward, Sparkles, Target } from 'lucide-react';
+import { Check, CheckCheck, ChevronDown, Flag, History, Minus, Plus, Repeat2, SkipForward, Sparkles, Target, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { MoveRestTimer } from './MoveRestTimer';
 import { ExerciseMotion } from './ExerciseMotion';
 import { restRemainingMs } from './restTimer';
 import { skipMovement, extendRest } from './moveWorkout';
+import { canUndoLastSet, describeSets, previousPerformance, undoLastSet, type PreviousPerformance } from './moveHistory';
 import { availableSubstitutions, beginSets, exerciseCatalog, finishCardio, finishPartial, logSet, nextAfterRest, setTimer, startCardio, substitute, toggleCardio, type MoveEffort, type MoveSession } from './moveWorkout';
 
-type Props = { session: MoveSession; change: (session: MoveSession) => void; busy: boolean };
+type Props = { session: MoveSession; change: (session: MoveSession) => void; busy: boolean; history?: MoveSession[] };
 const AutoCount = import.meta.env.VITE_MOVE_AUTO_COUNT === 'true'
   ? lazy(() => import('./MoveAutoCount').then(module => ({ default: module.MoveAutoCount })))
   : null;
@@ -45,7 +46,14 @@ function UpNext({ session }: { session: MoveSession }) {
     <small>Set {set} of {next.sets} · {next.target} {ex.measure}{ex.perSide ? ' per side' : ''}</small></p>;
 }
 
-export function MoveSessionView({ session, change, busy }: Props) {
+function UndoSet({ session, change, busy }: Props) {
+  if (!canUndoLastSet(session)) return null;
+  const last = session.logs.at(-1)!;
+  return <Button type="button" variant="ghost" className="mv-undo" disabled={busy} onClick={() => change(undoLastSet(session))}>
+    <Undo2 aria-hidden/>Undo last set · {exerciseCatalog[last.exerciseId]?.name} {last.amount}{last.measure === 'seconds' ? 's' : ''}</Button>;
+}
+
+export function MoveSessionView({ session, change, busy, history = [] }: Props) {
   const planned = session.plan[session.exerciseIndex];
   const exercise = exerciseCatalog[planned?.exerciseId];
   const setCount = session.logs.filter(log => log.planIndex === session.exerciseIndex).length;
@@ -53,6 +61,7 @@ export function MoveSessionView({ session, change, busy }: Props) {
   if (!exercise) return <p role="alert">This movement is unavailable. Return to your workout history.</p>;
   const lastLog = session.logs.at(-1);
   const swaps = availableSubstitutions(session);
+  const previous = previousPerformance(history, planned.exerciseId, session.id);
   return <div className="mv-flow mv-session" data-phase={session.phase}>
     <SetTrack session={session} />
     <article className="mv-panel mv-flow mv-active mv-stage" key={session.phase + planned.exerciseId + setCount}>
@@ -70,6 +79,7 @@ export function MoveSessionView({ session, change, busy }: Props) {
         {session.timer && <MoveRestTimer timer={session.timer} upNext={<UpNext session={session}/>}
           onExtend={() => change(extendRest(session))}
           onChange={timer => change(setTimer(session,timer))} onNextSet={() => change(nextAfterRest(session))} />}
+        <UndoSet session={session} change={change} busy={busy}/>
       </>}
       {session.phase === 'exercise' && <>
         <div className="mv-stage__head">
@@ -89,12 +99,14 @@ export function MoveSessionView({ session, change, busy }: Props) {
         </details>
         {planned.suggestion && <p className="mv-note mv-note--coach">{planned.suggestion}</p>}
         {planned.suggestedLoad != null && <p className="mv-note">Suggested load: <strong>{planned.suggestedLoad} {session.unit}</strong></p>}
-        <SetForm key={session.id + ':' + session.exerciseIndex + ':' + setCount} session={session} busy={busy} change={change}/>
+        {previous && <p className="mv-previous"><History aria-hidden/><span>Last time ({new Date(previous.at).toLocaleDateString(undefined,{month:'short',day:'numeric'})})</span><strong>{describeSets(previous)}</strong></p>}
+        <SetForm key={session.id + ':' + session.exerciseIndex + ':' + setCount} session={session} busy={busy} change={change} previous={previous}/>
         <div className="mv-side-actions">
           {swaps.length > 0 && <label className="mv-swap"><Repeat2 aria-hidden/><span className="sr-only">Swap this exercise</span><select aria-label="Swap this exercise" value="" onChange={e => {if (e.target.value) change(substitute(session,e.target.value));}}>
             <option value="">Swap exercise…</option>{swaps.map(id => <option key={id} value={id}>{exerciseCatalog[id].name}</option>)}
           </select></label>}
           <Button type="button" variant="ghost" disabled={busy} onClick={()=>change(skipMovement(session))}><SkipForward aria-hidden/>Skip this movement</Button>
+          <UndoSet session={session} change={change} busy={busy}/>
         </div>
       </>}
     </article>
@@ -109,7 +121,7 @@ const efforts: { value: MoveEffort; label: string; hint: string }[] = [
   { value: 'hard', label: 'Hard', hint: 'Near my limit' },
 ];
 
-function SetForm({session, busy, change}: Props) {
+function SetForm({session, busy, change, previous}: Props & { previous?: PreviousPerformance | null }) {
   const step = session.plan[session.exerciseIndex];
   const exercise = exerciseCatalog[step.exerciseId];
   const timed = exercise.measure === 'seconds';
@@ -117,6 +129,9 @@ function SetForm({session, busy, change}: Props) {
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<'manual'|'camera'>('manual');
   const [load, setLoad] = useState('');
+  const setNumber = session.logs.filter(log => log.planIndex === session.exerciseIndex).length;
+  const lastMatch = previous?.sets[Math.min(setNumber, (previous?.sets.length ?? 1) - 1)];
+  const sameUnit = lastMatch && (lastMatch.load == null || lastMatch.unit === session.unit);
   const [effort, setEffort] = useState<MoveEffort>('moderate');
   const [pain, setPain] = useState(false);
   const [error, setError] = useState('');
@@ -156,6 +171,8 @@ function SetForm({session, busy, change}: Props) {
       </div>
       {amount !== String(step.target) && <button type="button" className="mv-hit" onClick={() => {setAmount(String(step.target)); setMethod('manual');}}>
         <Target aria-hidden/>I hit the target · {step.target}</button>}
+      {lastMatch && sameUnit && <button type="button" className="mv-hit" onClick={() => {setAmount(String(Math.min(max, lastMatch.amount))); if (lastMatch.load != null && exercise.usesLoad) setLoad(String(lastMatch.load)); setMethod('manual');}}>
+        <History aria-hidden/>Same as last time · {lastMatch.amount}{lastMatch.load != null && exercise.usesLoad ? ' × ' + lastMatch.load + ' ' + lastMatch.unit : ''}</button>}
       {method === 'camera' && <small className="mv-soft">Counted with Auto Count. Adjust it if it looks off.</small>}
     </div>
     {exercise.usesLoad && <label className="mv-load">Load ({session.unit}, optional)<input type="number" min="0" step="any" inputMode="decimal" value={load} onChange={e => setLoad(e.target.value)} /></label>}

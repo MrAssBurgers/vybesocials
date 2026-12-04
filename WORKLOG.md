@@ -1,3 +1,30 @@
+## December 4, 2026 - Fitness platform, phase 1-2 (local, not published)
+
+Owner brief: full Fitness upgrade, owner-only until the owner authorizes public availability. Phases: 1 access/navigation/design, 2 logging/offline/history, 3 guidance/progression/AI, 4 nutrition/progress, 5 cardio/recovery/integrations, 6 social/rewards/refinement.
+
+Done
+- Owner-only: `MOVE_OWNER_PREVIEW = true` (shared by the app routes, Home switch, onboarding and every Fitness function via `actorUid`), plus `fitnessPreview()` in `firestore.rules` gating `move_sessions`/`move_preferences` to the owner UID. Storage rules have no Fitness paths. Not deployed: rules and functions go out only on publish, after diffing against the live ruleset (the repo holds other unreleased rules changes).
+- Navigation: Today, Train, Fuel, Progress, Community; Coach and Settings are header buttons.
+- Today: start/resume hero, energy and soreness check-in with safe guidance (pain means stop), quick actions (food, +1 water, activity, exercises, coach), this week's plan from the generator (it now saves a Monday-first `schedule`, saved-plan version 4) or the rhythm week, a rest-day card, highlights, history, and "Arrange Today" (reorder or hide cards, saved per device).
+- Train: plan generator, new exercise library (search, muscle/movement/equipment filters, favorites, original setup/cues/mistakes/muscles for all 21 exercises with stable IDs, alternatives, personal bests and an estimated 1RM labeled as an estimate), shared plans, workout import.
+- Logging: "Last time" results beside each target, "Same as last time" quick fill, and undo of the last set (returns to that planned slot, so nothing is duplicated; refused after a skip). A replayed set keeps the XP already counted.
+- Fuel: water glasses, food log by meal with recents, copy yesterday's meal, manual entry where blank nutrition stays unknown (never zero) and totals say how many are unknown, meal ideas. Under 18: meals and water only, no calorie numbers.
+- Progress: Move Score, personal records (best, heaviest, estimated 1RM), milestones, history.
+- Onboarding: Social, Fitness or Both, changeable in Fitness settings; choosing Fitness opens it first once per app session.
+- Data: day logs in `move_preferences/day-YYYY-MM-DD`, favorites in `move_preferences/library` (owner-only rule). Check-ins are not sent to analytics or logs.
+- Checks: lint, app build, functions build, full tests (596 files, 5686 tests). Reviewed Today, Train, the exercise library and its detail, Fuel, Progress and Settings on the local dev server in the owner's Chrome. Nothing was written to production during the review.
+
+Not done or not verified
+- The owner's account reads as under 18 in Fuel and the plan generator because no birth date could be read from `profile_private` (the restricted fallback). Owner to confirm the birth date.
+- Not checked at phone width in the browser; the layout is mobile-first but needs a phone pass.
+- Phases 3-6 are still open: barcode/photo food search with a licensed database, programs (splits, templates, locked exercises, progression preview/undo), supersets/drop sets/RPE, plate and warmup calculators, GPS cardio, Health Connect / Apple Health evaluation, export and deletion, and the social pieces.
+- Design Critic: no Design Critic session was running, so planned changes were not reviewed there.
+
+Next three tasks
+1. Owner review of the local build, then publish (rules diff against live first).
+2. Phase 2 remainder: supersets, warmup sets, RPE/RIR, plate calculator, custom exercises.
+3. Phase 4: food search with a legitimate open database (e.g. Open Food Facts) and barcode scanning.
+
 ## December 4, 2026 - Hotfix 4f51e96c: challenge sync restored (regression from the 333a1b5b deploy)
 
 - Cause: deploying the challenge callables in 333a1b5b also released the prepared (not yet cut over) account-bound ledger path (`resolveTokenActor` -> `initializeTokenLedgerOwner`). Accounts with challenge history and no `_token_account_authority` owner row got `token-ownership-review`. Sync logs: all 200 until 06:00 UTC, mostly 400 from 06:08 to 06:19.
