@@ -40,9 +40,13 @@ export function useFriendProfile(username: string | undefined) {
       actor.guard();
       const name = username?.trim();
       if (!name || name.includes('/')) return null;
-      for (const candidate of profileUsernameCandidates(name)) {
-        const rows = await getDocumentsFromServer('profiles', [where('username', '==', candidate), firestoreLimit(8)]);
-        actor.guard();
+      // Spellings are read together: one round trip each, in a row, was a
+      // visible part of the wait before a profile appeared.
+      const candidates = profileUsernameCandidates(name);
+      const results = await Promise.all(candidates.map(candidate =>
+        getDocumentsFromServer('profiles', [where('username', '==', candidate), firestoreLimit(8)])));
+      actor.guard();
+      for (const rows of results) {
         const chosen = chooseProfileIdentity(rows, undefined, 'This profile could not be identified.');
         if (chosen) return profileRow(chosen);
       }
@@ -53,9 +57,12 @@ export function useFriendProfile(username: string | undefined) {
       if (aliases.length > 1) throw new Error('This profile could not be identified.');
       return aliases[0] ? profileRow(aliases[0]) : null;
     },
-    enabled: actor.ready && !!username, retry: false, staleTime: 0, gcTime: 0, refetchOnMount: 'always', networkMode: 'always',
+    // The identity (username -> profile id) is kept for a few minutes so reopening a
+    // profile can start the permission check right away. It is still refetched on
+    // every open, and nothing is shown until a fresh permission response arrives.
+    enabled: actor.ready && !!username, retry: false, staleTime: 0, gcTime: 5 * 60_000, refetchOnMount: 'always', networkMode: 'always',
   });
-  const targetId = profileQuery.isFetchedAfterMount && !profileQuery.isError ? profileQuery.data?.id : undefined;
+  const targetId = !profileQuery.isError ? profileQuery.data?.id : undefined;
   const visibilityQuery = useQuery({
     queryKey: ['profile-visibility-resolved', targetId, ...key],
     queryFn: () => resolveProfileVisibility({ targetId: targetId!, expectedOwnerUid: actor.user!.id, expectedProfileId: profileId! }, actor.guard),
@@ -110,7 +117,7 @@ export function useFriendProfile(username: string | undefined) {
   const status: FriendshipUiStatus = resolved?.isBlocked ? 'blocked' : resolved?.isFriend ? 'friends' : !requests.isError ? requests.data || 'none' : 'none';
   return {
     actor, profile: resolved ? profileQuery.data : null,
-    profilePending: actor.ready && (profileQuery.isLoading || !profileQuery.isFetchedAfterMount),
+    profilePending: actor.ready && !profileQuery.data && (profileQuery.isLoading || !profileQuery.isFetchedAfterMount),
     profileError: !actor.ready || profileQuery.isError,
     refetchProfile: async () => { await profileQuery.refetch(); await visibilityQuery.refetch(); await requests.refetch(); },
     friendshipStatus: status, isFriend: resolved?.isFriend === true,

@@ -1,13 +1,9 @@
-import { useEffect, useMemo, useCallback, useRef } from 'react';
+import { useEffect, useMemo, useCallback } from 'react';
 import { scheduleIdleWork } from '@/lib/scheduleIdleWork';
-// Track which friend ids we've already tried to create a DM for in this session.
-// Using a module-level set (instead of a ref) means a transient failure can be
-// retried on the next render cycle without being permanently locked out.
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/lib/auth';
 import { useAuthProfileId } from '@/hooks/useAuthProfileId';
-import { useFriends } from '@/hooks/useFriends';
 import {
   loadDMConversations,
   readDmConversationsCache,
@@ -20,7 +16,7 @@ import { markConversationReadForViewer, getSessionAuthUid } from '@/lib/markConv
 import { useDmAccountMutation } from './useDmAccountMutation';
 import { activeDmListKeys } from '@/lib/dmAccountScope';
 import { patchDmConversationInCache } from '@/lib/dmInboxCachePatch';
-import { ensureArray, normalizeDmConversation, normalizeDmConversationList, safeDmMembers, readQueryArray } from '@/lib/persistedCollections';
+import { normalizeDmConversation, normalizeDmConversationList, readQueryArray } from '@/lib/persistedCollections';
 import { readMessagesCache } from '@/lib/messagesQueryKey';
 import {
   fetchMemberProfiles,
@@ -28,10 +24,9 @@ import {
   fetchConversationForViewer,
   inferOtherParticipantId,
 } from '@/lib/dmMembershipRepair';
-import { createDmChat } from '@/lib/firebase/chats';
 import { warmDmConversationBatch } from '@/lib/warmDmConversation';
 import { getDmConversationSortTime } from '@/lib/dmConversationSort';
-import { resolveOtherMemberFromConversation, isViewerMember } from '@/lib/dmMemberResolve';
+import { resolveOtherMemberFromConversation } from '@/lib/dmMemberResolve';
 import { useReportAccountSession } from '@/hooks/useReportAccountSession';
 import { reportAccountGuard, type ReportAccountSession } from '@/lib/reportModerationService';
 import { conversationDetailQueryKey, dmListQueryKey, ownedDmProfileId, isOwnedDmActor, isDmConversationForViewer, viewerDmMembership } from '@/lib/dmAccountScope';
@@ -62,8 +57,7 @@ function enrichLastMessageFromThreadCache(
 }
 
 /**
- * Hook that ensures all friends have DM conversations
- * and provides a sorted, searchable list of conversations
+ * Provides a sorted, searchable list of the viewer's DM conversations.
  */
 export function useDMConversations(searchQuery: string = '') {
   const { user, profile, authReady } = useAuth();
@@ -74,9 +68,6 @@ export function useDMConversations(searchQuery: string = '') {
     || (user?.id && isOwnedDmActor(resolvedProfileId, user.id) ? resolvedProfileId : undefined);
   const ready = authReady && !!user?.id && session.uid === user.id;
   const guard = useMemo(() => reportAccountGuard(user?.id || ''), [user?.id, session.epoch]);
-  const { data: friendsRaw, isLoading: friendsLoading } = useFriends();
-  const friends = ensureArray(friendsRaw);
-  const attemptedFriendIdsRef = useRef<Set<string>>(new Set());
 
   const cachedConversations = useMemo(
     () => ready ? readDmConversationsCache(queryClient, profileId, user?.id, session) : EMPTY_CONVERSATIONS,
@@ -169,81 +160,11 @@ export function useDMConversations(searchQuery: string = '') {
     }, 1200);
   }, [conversationIdsKey, profileId, queryClient, guard]);
 
-  // Auto-create conversations for friends who don't have one.
-  // Read latest data from the cache on demand so this callback's identity
-  // does NOT change every refetch (which was causing a render loop / flicker).
-  const lastProcessedUpdateRef = useRef<number>(0);
-  const ensureConversationsForFriends = useCallback(async () => {
-    if (!ready || !profileId || !friends.length) return;
-    try { guard(); } catch { return; }
-
-    const raw = readDmConversationsCache(queryClient, profileId, user?.id);
-    const conversations = raw;
-
-    // Find friends without conversations
-    const friendsWithConvos = new Set<string>();
-
-    conversations.forEach(conv => {
-      if (!conv.is_group) {
-        safeDmMembers(conv.members).forEach(m => {
-          if (!isViewerMember(String(m.user_id), profileId, user?.id) && m.profile?.id) {
-            friendsWithConvos.add(String(m.profile.id));
-          }
-        });
-      }
-    });
-
-    const friendsWithoutConvos = friends.filter(
-      (friend: any) =>
-        friend?.id &&
-        !friendsWithConvos.has(friend.id) &&
-        !attemptedFriendIdsRef.current.has(friend.id)
-    );
-
-    if (friendsWithoutConvos.length === 0) return;
-
-    // Create conversations for friends without one (batch)
-    let created = false;
-    for (const friend of friendsWithoutConvos) {
-      try { guard(); } catch { return; }
-      if (!friend?.id) continue;
-      attemptedFriendIdsRef.current.add(friend.id);
-
-      try {
-        await createDmChat(friend.id, guard);
-        guard();
-        created = true;
-      } catch (error) {
-        const denied = /permission|insufficient/i.test(String((error as { message?: string })?.message || ''));
-        if (!denied) {
-          console.error('Failed to create conversation for friend:', friend.id, error);
-          attemptedFriendIdsRef.current.delete(friend.id);
-        }
-      }
-    }
-
-    if (created) {
-      queryClient.invalidateQueries({ queryKey: ['dm-conversations', profileId] });
-    }
-  }, [profileId, friends, queryClient, user?.id, guard, ready]);
-
-  // Run auto-creation once per data update; gated by dataUpdatedAt so
-  // re-renders triggered by other state don't keep firing this effect.
-  useEffect(() => {
-    if (conversationsQuery.isLoading || friendsLoading) return;
-    if (!friends?.length) return;
-    if (conversationsQuery.dataUpdatedAt === lastProcessedUpdateRef.current) return;
-    lastProcessedUpdateRef.current = conversationsQuery.dataUpdatedAt;
-    return scheduleIdleWork(() => {
-      void ensureConversationsForFriends();
-    }, 4000);
-  }, [
-    conversationsQuery.isLoading,
-    conversationsQuery.dataUpdatedAt,
-    friendsLoading,
-    friends,
-    ensureConversationsForFriends,
-  ]);
+  // Chats are no longer created automatically for every friend without one.
+  // That pass ran on every inbox open (once per mounted list), could not see
+  // hidden or deleted chats, and gave each new empty chat created_at = now, so
+  // people jumped to the top of the inbox and chats the viewer had removed came
+  // back. A chat now starts when someone sends a message or taps Message.
 
   // Filter conversations by search query
   const filteredConversations = useMemo(() => {

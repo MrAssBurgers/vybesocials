@@ -12019,3 +12019,11 @@ Policy version 1 allocates the lesser of 24 XP and 8 XP per planned set. Divide 
 Verification on the backend checkout passed the Functions build, app build, lint and full suite (5,524 tests passed, six skipped). Build the current Functions with `npm --prefix functions run build` before running `node scripts/test-move-reward-set.mjs` with the demo Auth and Firestore emulators. Two concurrent requests and a later retry yielded one receipt and eight total XP. Checks covered signed-out and foreign accounts, required attestation, stable allocation, workout and time eligibility, repeated or altered results, partial and zero awards at caps, and unchanged global balances. Each test run cleaned up its synthetic accounts. Local work only.
 
 Next: connect confirmed receipts to the workout UI; implement and test the completion breakdown; verify profile visibility and rankings before release.
+
+## 2026-12-04 Profile open lag and inbox reordering (branch claude/project-thread-p2xt55, not published)
+
+Inbox: `useDMConversations` no longer auto-creates empty DMs for every friend without one. That pass ran on each list mount (inbox, sidebar), could not see hidden or trashed chats, and gave new empty chats `created_at = now`, so people jumped to the top and removed chats came back. Chats now start only from a sent message or the Message button.
+
+Profile: `useFriendProfile` reads the username spellings in parallel and keeps the identity lookup for five minutes, so a reopened profile starts the permission callable at once. The page still waits for a fresh `resolveProfileVisibility` response before showing anything. `warmSocialReaders` now also pings `resolveProfileVisibility` and `getFriendshipState`, which takes effect only after a Functions deploy.
+
+Verified: new tests fail on old code and pass; build and lint pass; full suite has the same 15 failures as main (conversationAuthority room tokens, spaceAudioToken).

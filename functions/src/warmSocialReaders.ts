@@ -8,7 +8,10 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
  * One warm instance serves up to 40 people at once (concurrency 40).
  */
 // gymBroCoach added December 3, 2026 (owner decision): a cold coach made the first web lookup take ~28 s.
-export const warmedReaders = ['readPostComments', 'readPostCommentCounts', 'readSocialFeed', 'readSocialPostList', 'gymBroCoach'] as const;
+// resolveProfileVisibility and getFriendshipState added December 4, 2026: every profile open
+// waits on both, one after the other, so a cold pair made opening a profile lag by seconds.
+export const warmedReaders = ['readPostComments', 'readPostCommentCounts', 'readSocialFeed', 'readSocialPostList', 'gymBroCoach',
+  'resolveProfileVisibility', 'getFriendshipState'] as const;
 
 export function readerUrl(project: string, name: string) {
   return `https://us-central1-${project}.cloudfunctions.net/${name}`;

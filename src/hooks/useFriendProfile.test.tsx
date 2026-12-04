@@ -99,4 +99,25 @@ describe('mounted profile authority', () => {
     const { result } = renderHook(() => useFriendProfile('target'), { wrapper });
     await waitFor(() => expect(result.current.friendshipStatus).toBe('pending_sent'));
   });
+  it('reads every username spelling at once instead of one after another', async () => {
+    const reads = [deferred<unknown[]>(), deferred<unknown[]>(), deferred<unknown[]>()];
+    let call = 0; state.read.mockImplementation(() => reads[call++].promise);
+    const { result } = renderHook(() => useFriendProfile('tARGET'), { wrapper });
+    await waitFor(() => expect(state.read).toHaveBeenCalledTimes(3));
+    await act(async () => { reads[0].resolve([]); reads[1].resolve([{ id: 'target', user_id: 'target-uid', username: 'target' }]); reads[2].resolve([]); });
+    await waitFor(() => expect(result.current.profile?.id).toBe('target'));
+  });
+  it('starts the permission check right away when a profile is reopened, and still waits for it', async () => {
+    const first = renderHook(() => useFriendProfile('target'), { wrapper });
+    await waitFor(() => expect(first.result.current.profile?.id).toBe('target'));
+    first.unmount();
+    const identity = deferred<unknown[]>(), permission = deferred<unknown>();
+    state.read.mockReturnValue(identity.promise); state.single.mockClear().mockReturnValue(permission.promise);
+    const { result } = renderHook(() => useFriendProfile('target'), { wrapper });
+    await waitFor(() => expect(state.single).toHaveBeenCalledWith('resolve-profile-visibility'));
+    expect(result.current.profile).toBeNull(); expect(result.current.visibility).toBeUndefined();
+    await act(async () => { permission.resolve(response()); });
+    await waitFor(() => expect(result.current.profile?.id).toBe('target'));
+    await act(async () => { identity.resolve([{ id: 'target', user_id: 'target-uid', username: 'target' }]); });
+  });
 });
