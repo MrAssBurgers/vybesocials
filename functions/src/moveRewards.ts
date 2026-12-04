@@ -5,6 +5,7 @@ import { currentTokenAccount, tokenAccountTransaction } from './_shared/tokenAcc
 import { resolveTokenActorIdentity } from './_shared/tokenCreditAuthority.js';
 import { normalizeRewardPlan, rewardSetAt, validRewardAmount } from './_shared/moveRewardPlan.js';
 import { entryId, scoreboard } from './moveScores.js';
+import { MOVE_ENFORCE_APP_CHECK } from './_shared/moveAccess.js';
 
 const policy = {
   version: 1, workoutXp: 24, maxSetXp: 8, dailyXp: 24, weeklyXp: 72, dailyStarts: 12,
@@ -62,7 +63,7 @@ function samePlan(stored: unknown, proposal: ReturnType<typeof normalizeRewardPl
 
 /** Personal exercise results are self-reported. Award eligibility comes from the
  * live server-issued plan, server clock and protected receipts, never the editable journal. */
-export const moveWorkoutReward = onCall({ enforceAppCheck: !localDemo }, async request => {
+export const moveWorkoutReward = onCall({ enforceAppCheck: MOVE_ENFORCE_APP_CHECK && !localDemo }, async request => {
   const uid = requireAuth(request);
   if (!canUseMove(uid)) throw new HttpsError('permission-denied','Unavailable.');
   if (request.auth!.token.firebase?.sign_in_provider === 'anonymous') throw new HttpsError('permission-denied', 'Use your VYBE account to earn MOVE XP.');

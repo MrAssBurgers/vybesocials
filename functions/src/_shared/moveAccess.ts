@@ -4,7 +4,17 @@ import type { Transaction } from 'firebase-admin/firestore';
 import { db, requireAuth } from './admin.js';
 import { resolveIdentity, type AudienceIdentity } from './profileAudienceAuthority.js';
 
-export const moveCallOptions = { enforceAppCheck: !(process.env.FUNCTIONS_EMULATOR === 'true' && process.env.GCLOUD_PROJECT === 'demo-vybe-preview') };
+/**
+ * Owner decision (December 3, 2026): App Check is not required for Fitness.
+ * Production has no App Check provider configured (empty reCAPTCHA Enterprise site key,
+ * no native attestation in the Despia shells), so no client sends a token and enforcing
+ * it refused every Fitness request (gym lookup, coach, plan, settings, rewards).
+ * Like VYBE's other callables, Fitness relies on Firebase Auth, the owner/profile binding
+ * checks below, rate limits and AI quotas. Set this back to true once App Check tokens
+ * are verified on web, iOS and Android.
+ */
+export const MOVE_ENFORCE_APP_CHECK = false;
+export const moveCallOptions = { enforceAppCheck: MOVE_ENFORCE_APP_CHECK };
 export function bad(message: string): never { throw new HttpsError('invalid-argument', message); }
 export function denied(): never { throw new HttpsError('permission-denied', 'This workout is private or no longer available.'); }
 export function actorUid(request: CallableRequest) {

@@ -1,3 +1,18 @@
+## December 3, 2026 - Fitness requests were all refused by App Check (local, not published)
+
+Cause
+- Every Fitness callable (`gymBroCoach`, `gymBroSession`, `moveFitness`, `moveWorkoutReward`) had `enforceAppCheck: true` in production. The web build's `VITE_FIREBASE_APP_CHECK_RECAPTCHA_SITE_KEY` is empty and the Despia shells have no attestation, so no client sends an App Check token. Production logs show `app: MISSING` and HTTP 401 on `moveFitness`. As a result, gym lookup, coach chat, plan building, settings save and workout XP all failed. The emulator disables enforcement, which is why local QA passed.
+
+Change (owner decision)
+- The owner chose to turn the App Check requirement off for Fitness: `MOVE_ENFORCE_APP_CHECK = false` in `functions/src/_shared/moveAccess.ts`, also used by `moveWorkoutReward`. Firebase Auth, the owner/profile binding checks, the 12/min coach rate limit and AI quotas remain, matching VYBE's other callables. Set it back to true once App Check tokens are verified on web, iOS and Android.
+- Gym search already searches online (OpenAI `web_search`, Gemini Google Search fallback); it just never ran.
+
+Checks
+- Lint, functions typecheck and build, full tests (587 files passed). No client change.
+
+To deploy on publish
+- `functions:gymBroCoach,functions:gymBroSession,functions:moveFitness,functions:moveWorkoutReward`. Then try a gym search, a coach message and a settings save on a phone, and check `functions:log --only gymBroCoach` for errors from the OpenAI key.
+
 ## December 3, 2026 - Published: clip Follow badge, true like counts, faster comments
 
 Publish of b1f54ba8 (recorded here)
