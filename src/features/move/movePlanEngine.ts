@@ -132,41 +132,103 @@ export function buildWeeklyPlan(input: PlanInput): WeeklyPlan {
   return { input, headline, equipment: appGear, strengthDays, cardioMinutes, week, insights, sources };
 }
 
-export type PlanWorkout = { routine: MoveRoutine; title: string; dose: string; exercises: MoveCustomExercise[] };
+export type PlanWorkout = { routine: MoveRoutine; title: string; dose: string; focus: string; exercises: MoveCustomExercise[] };
+export type PlanStyle = 'strength' | 'power' | 'muscle' | 'endurance' | 'core' | 'posture' | 'base';
+type MoveGroup = 'squat' | 'hinge' | 'push' | 'pull' | 'core' | 'plank';
+const groupOf: Record<string, MoveGroup> = { squat: 'squat', hinge: 'hinge', bridge: 'hinge', press: 'push', overhead: 'push', row: 'pull', pulldown: 'pull', core: 'core', plank: 'plank' };
+
+/** The goal that sets the workout's shape, strongest first when several are picked. */
+export function planStyle(goals: readonly PlanGoal[]): PlanStyle {
+  const has = (...ids: PlanGoal[]) => ids.some(id => goals.includes(id));
+  return has('strength') ? 'strength' : has('athletic') ? 'power' : has('muscle') ? 'muscle' : has('endurance', 'lose-fat') ? 'endurance'
+    : has('abs') ? 'core' : has('posture', 'mobility') ? 'posture' : 'base';
+}
 
 /**
- * The sets and reps for each guided strength day, chosen from the goals:
- * - New lifters and teens: 1–3 sets of 8–15 controlled reps (ACSM 2009, NSCA youth 2009) -> 2 sets.
- * - Build muscle: about 10 hard sets per muscle a week in the 6–12 rep range (Schoenfeld 2017) -> 3 x 10.
- * - Get stronger: heavier sets of 4–6 reps once technique is solid (ACSM 2009) -> 3 x 6.
- * - Stamina or fat loss: 10–15+ reps for muscular endurance (ACSM 2009) -> 2 x 15.
- * Moves keep the routine's slot order so rewards still validate, and only use equipment the user has.
+ * How each goal shapes the guided strength days:
+ * - Order: big multi-joint moves first and core last (ACSM 2009). Posture trains pulls first, because moves
+ *   done first get the most effort and progress (priority principle; Simão et al. 2012). Stamina and fat loss
+ *   alternate lower and upper body so short rests stay doable.
+ * - Moves: strength, power and muscle pick loaded versions when you have the equipment; posture adds bird dogs.
+ *   Short sessions keep the moves that matter most for the goal (core for abs, pulls for posture).
+ * - Dose: muscle about 10 hard sets per muscle a week at 6–12 reps (Schoenfeld 2017) -> 3 x 10; strength 4–6 reps
+ *   once technique is solid (ACSM 2009) -> 3 x 6; power 3 x 5 moved fast; stamina 10–15+ reps -> 2 x 15.
+ *   New lifters and under-18s stay at 1–3 sets of 8–15 controlled reps (ACSM 2009, NSCA youth 2009).
+ * - Rest follows reps: about 3 min for sets of 6 or fewer, 90 s for 8–12, 60 s for 15.
+ * Every move keeps its own routine slot so rewards still validate, and only owned equipment is used.
  */
 export function planWorkouts(plan: WeeklyPlan): PlanWorkout[] {
   const { input } = plan;
-  const goals = new Set(input.goals);
-  const novice = input.experience === 'new' || input.youth;
-  const style = novice ? 'base' : goals.has('strength') ? 'strength' : goals.has('muscle') ? 'muscle'
-    : goals.has('endurance') || goals.has('lose-fat') ? 'endurance' : 'base';
-  const dose = { base: { sets: 2, reps: input.youth ? 12 : 10, note: input.youth ? '2 x 12, smooth and controlled (NSCA youth guidance)' : '2 x 10, stop 2 reps before failure (ACSM)' },
-    muscle: { sets: 3, reps: 10, note: '3 x 10, last reps hard: muscle-building range (Schoenfeld 2017)' },
-    strength: { sets: 3, reps: 6, note: '3 x 6, heavier and slow down: strength range (ACSM)' },
-    endurance: { sets: 2, reps: 15, note: '2 x 15, short rests: stamina range (ACSM)' } }[style];
+  const goals = input.goals;
+  const style = planStyle(goals);
+  const careful = input.experience === 'new' || input.youth;
+  const doses: Record<PlanStyle, { sets: number; reps: number; note: string }> = {
+    strength: careful ? { sets: 2, reps: 8, note: input.youth ? '2 x 8, heavier but every rep clean (NSCA youth guidance)' : '2 x 8, learn the lifts before going heavier (ACSM)' }
+      : { sets: 3, reps: 6, note: '3 x 6, heavy with long rests: strength range (ACSM)' },
+    power: careful ? { sets: 2, reps: 8, note: '2 x 8, push up fast and lower slowly' } : { sets: 3, reps: 5, note: '3 x 5, push up fast, lower slowly, full rest (ACSM)' },
+    muscle: careful ? { sets: 2, reps: 10, note: '2 x 10, last reps challenging (Schoenfeld 2017)' } : { sets: 3, reps: 10, note: '3 x 10, last reps hard: muscle-building range (Schoenfeld 2017)' },
+    endurance: { sets: 2, reps: 15, note: '2 x 15, short rests: stamina range (ACSM)' },
+    core: { sets: 2, reps: input.youth ? 12 : 10, note: (input.youth ? '2 x 12' : '2 x 10') + ', with extra core sets' },
+    posture: { sets: 2, reps: input.youth ? 12 : 10, note: (input.youth ? '2 x 12' : '2 x 10') + ', with extra back sets' },
+    base: { sets: 2, reps: input.youth ? 12 : 10, note: input.youth ? '2 x 12, smooth and controlled (NSCA youth guidance)' : '2 x 10, stop 2 reps before failure (ACSM)' },
+  };
+  const dose = doses[style];
+  const order: Record<PlanStyle, MoveGroup[]> = {
+    strength: ['squat', 'hinge', 'push', 'pull', 'core', 'plank'], power: ['squat', 'hinge', 'push', 'pull', 'core', 'plank'],
+    muscle: ['squat', 'push', 'hinge', 'pull', 'core', 'plank'], endurance: ['squat', 'push', 'hinge', 'pull', 'core', 'plank'],
+    core: ['squat', 'hinge', 'push', 'pull', 'core', 'plank'], posture: ['pull', 'hinge', 'squat', 'push', 'core', 'plank'],
+    base: ['squat', 'hinge', 'push', 'pull', 'core', 'plank'],
+  };
+  // Which moves stay when the session is short.
+  const keep: Record<PlanStyle, MoveGroup[]> = {
+    strength: ['squat', 'push', 'pull', 'hinge', 'plank', 'core'], power: ['squat', 'hinge', 'push', 'pull', 'plank', 'core'],
+    muscle: ['squat', 'push', 'pull', 'hinge', 'plank', 'core'], endurance: ['squat', 'push', 'pull', 'hinge', 'plank', 'core'],
+    core: ['squat', 'core', 'plank', 'push', 'pull', 'hinge'], posture: ['pull', 'hinge', 'plank', 'core', 'push', 'squat'],
+    base: ['squat', 'hinge', 'plank', 'push', 'pull', 'core'],
+  };
+  const focus: Record<PlanStyle, string> = {
+    strength: 'Heaviest lifts first while you are fresh, core last.', power: 'Lower-body lifts first, moved fast, with full rest.',
+    muscle: 'Big lifts first, alternating legs and upper body so each muscle gets your best sets.',
+    endurance: 'Legs and upper body alternate so short rests stay doable.', core: 'Extra core sets, after the big lifts so your trunk stays strong for them.',
+    posture: 'Back and pulling moves first, plus bird dogs, to strengthen what holds you upright.',
+    base: 'Big moves first, core last.',
+  };
+  const coreFocus = style === 'core' || goals.includes('abs');
+  const backFocus = style === 'posture' || goals.includes('posture') || goals.includes('mobility');
+  const loaded = style === 'strength' || style === 'power' || style === 'muscle';
   const hold = input.experience === 'new' ? 20 : input.experience === 'some' ? 30 : 45;
   const moves = input.minutes === 15 ? 3 : input.minutes === 30 ? 5 : 6;
   const gear = plan.equipment;
   const fits = (id: string) => exerciseCatalog[id]?.equipment.every(item => gear.includes(item));
   const routines = [...new Set(plan.week.flatMap(day => day.routine ? [day.routine] : []))];
   return routines.map(routine => {
-    const picked = moveRoutines[routine].map(slot => [slot, ...exerciseCatalog[slot].alternatives].find(fits)).filter((id): id is string => !!id);
-    // Short sessions keep the big lower-body, push and pull moves and drop the extra core work first.
-    const kept = picked.length > moves ? [...picked.slice(0, moves - 1), picked[picked.length - 1]] : picked;
-    const exercises = kept.map(id => {
-      const seconds = exerciseCatalog[id].measure === 'seconds';
-      const target = seconds ? Math.min(60, hold + (style === 'endurance' ? 15 : 0)) : dose.reps;
-      return { exerciseId: id, sets: dose.sets, target, note: seconds ? `${dose.sets} x ${target} s hold, brace and breathe` : dose.note };
+    const used = new Set<string>();
+    const picked: { id: string; group: MoveGroup }[] = [];
+    for (const slot of moveRoutines[routine]) {
+      let choices = [slot, ...exerciseCatalog[slot].alternatives].filter(id => fits(id) && !used.has(id));
+      if (loaded) choices = [...choices.filter(id => exerciseCatalog[id].usesLoad), ...choices.filter(id => !exerciseCatalog[id].usesLoad)];
+      if (backFocus && choices.includes('bird-dog') && groupOf[exerciseCatalog[slot].movement] === 'core') choices = ['bird-dog', ...choices.filter(id => id !== 'bird-dog')];
+      const id = choices[0];
+      if (!id) continue;
+      used.add(id);
+      picked.push({ id, group: groupOf[exerciseCatalog[slot].movement] });
+    }
+    const rank = (list: MoveGroup[], group: MoveGroup) => list.indexOf(group);
+    const kept = picked.length > moves ? [...picked].sort((a, b) => rank(keep[style], a.group) - rank(keep[style], b.group)).slice(0, moves) : picked;
+    const ordered = [...kept].sort((a, b) => rank(order[style], a.group) - rank(order[style], b.group));
+    const exercises = ordered.map(({ id, group }) => {
+      const ex = exerciseCatalog[id];
+      const trunk = group === 'core' || group === 'plank';
+      const sets = Math.min(3, trunk ? (coreFocus ? 3 : Math.min(dose.sets, 2)) : group === 'pull' && backFocus ? 3 : dose.sets);
+      if (ex.measure === 'seconds') {
+        const target = Math.min(60, hold + (style === 'endurance' || coreFocus ? 15 : 0));
+        return { exerciseId: id, sets, target, note: `${sets} x ${target} s hold, brace and breathe` };
+      }
+      const target = trunk ? (style === 'endurance' ? 15 : input.youth ? 12 : 10) : dose.reps;
+      const note = trunk ? `${sets} x ${target}${ex.perSide ? ' per side' : ''}, slow and controlled` : group === 'pull' && backFocus && sets !== dose.sets ? `${sets} x ${target}, squeeze your shoulder blades` : dose.note;
+      return { exerciseId: id, sets, target, note };
     });
-    return { routine, title: `${plan.headline} · Workout ${routine}`.slice(0, 60), dose: dose.note, exercises };
+    return { routine, title: `${plan.headline} · Workout ${routine}`.slice(0, 60), dose: dose.note, focus: focus[style], exercises };
   });
 }
 

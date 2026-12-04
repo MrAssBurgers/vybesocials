@@ -29,7 +29,7 @@ import { type MoveSession } from '@/features/move/moveWorkout';
 import { MoveSessionView, MoveSummary } from '@/features/move/MoveSessionView';
 import { MoveSetup } from '@/features/move/MoveSetup';
 import { MoveImport } from '@/features/move/MoveImport';
-import { MoveAIPlan, PLAN_SAVED_EVENT } from '@/features/move/MoveAIPlan';
+import { MoveAIPlan, PLAN_SAVED_EVENT, upgradeSavedPlan } from '@/features/move/MoveAIPlan';
 import { MoveNextTargets, NextTarget } from '@/features/move/MoveNextTargets';
 import { cleanSavedWorkouts, plannedRoutine, type SavedPlanWorkouts } from '@/features/move/movePlanEngine';
 const BirthdayReview = lazy(() => import('@/components/friends/DiscoveryBirthdayReview'));
@@ -74,7 +74,8 @@ export function MoveWorkspace({uid, profileId}: {uid: string; profileId: string}
   // Workouts default to the equipment saved for your gym.
   useEffect(()=>{let live=true;void loadGymProfile(owner).then(g=>{if(live)setGym(g);});return()=>{live=false;};},[uid,profileId]);
   // The plan generator's workouts become the next workout on Today.
-  useEffect(()=>{let live=true;const load=()=>{void getDocument('profiles/'+profileId+'/move_preferences','saved-plan').then(p=>{if(live)setAiPlan(cleanSavedWorkouts(p));}).catch(()=>{});};
+  const [savedPlan,setSavedPlan]=useState<unknown>(null);
+  useEffect(()=>{let live=true;const load=()=>{void getDocument('profiles/'+profileId+'/move_preferences','saved-plan').then(p=>{if(live){setSavedPlan(p);setAiPlan(cleanSavedWorkouts(p));}}).catch(()=>{});};
     load();window.addEventListener(PLAN_SAVED_EVENT,load);return()=>{live=false;window.removeEventListener(PLAN_SAVED_EVENT,load);};},[profileId]);
   const [room,setRoom]=useState<string|null>(null);
   const buddyKey=(id:string)=>'vybe.move.buddy.'+JSON.stringify([uid,profileId,id]);
@@ -111,6 +112,14 @@ export function MoveWorkspace({uid, profileId}: {uid: string; profileId: string}
   const [ageKnown, setAgeKnown] = useState(true);
   const [birthday, setBirthday] = useState(false);
   const [ageRevision, setAgeRevision] = useState(0);
+  const [ageReady, setAgeReady] = useState(false);
+  // A plan saved by an older planner is rebuilt once, so its workouts follow the goal's moves, order and dose.
+  const upgradeTried = useRef(false);
+  useEffect(() => {
+    if (!ageReady || !savedPlan || upgradeTried.current) return;
+    upgradeTried.current = true;
+    void upgradeSavedPlan(owner, youth, savedPlan).catch(() => {});
+  }, [ageReady, savedPlan, youth, owner]);
   const [busy, setBusy] = useState(false);
   const [allHistory, setAllHistory] = useState(false);
   const writing = useRef(false);
@@ -130,8 +139,8 @@ export function MoveWorkspace({uid, profileId}: {uid: string; profileId: string}
     let current = true;
     void getDocument<{user_id: string; date_of_birth?: string}>('profile_private',profileId).then(record => {
       const age = record?.user_id === uid && record.date_of_birth ? calculateAgeFromDateOfBirth(record.date_of_birth) : null;
-      if (current) { setYouth(age == null || age < 18); setAgeKnown(age != null); }
-    }).catch(() => {});
+      if (current) { setYouth(age == null || age < 18); setAgeKnown(age != null); setAgeReady(true); }
+    }).catch(() => { if (current) setAgeReady(true); });
     return () => { current = false; };
   }, [profileId,uid,ageRevision]);
 

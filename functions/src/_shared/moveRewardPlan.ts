@@ -45,7 +45,6 @@ export function normalizeRewardPlan(routine: unknown, plan: unknown): PlanEntry[
 
   const normalized: PlanEntry[] = [];
   const used = new Set<string>();
-  let nextSlot = 0;
   for (const entry of plan) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry) ||
         Reflect.ownKeys(entry).length !== 2 || !Object.hasOwn(entry, 'exerciseId') || !Object.hasOwn(entry, 'sets')) {
@@ -54,17 +53,31 @@ export function normalizeRewardPlan(routine: unknown, plan: unknown): PlanEntry[
     const { exerciseId, sets } = entry;
     if (typeof exerciseId !== 'string' || used.has(exerciseId) ||
         !Number.isInteger(sets) || sets < 1 || sets > 3) throw invalidPlan();
-
-    // Restricted equipment and short routines can omit slots. Always take the first
-    // matching remaining slot, leaving later slots available for overlapping alternatives.
-    while (nextSlot < slots.length && slots[nextSlot] !== exerciseId &&
-           !alternatives[slots[nextSlot]].includes(exerciseId)) nextSlot++;
-    if (nextSlot === slots.length) throw invalidPlan();
-    nextSlot++;
     used.add(exerciseId);
     normalized.push({ exerciseId, sets });
   }
+  // Goal-based plans may reorder moves (for example pulls first for posture). Each move still
+  // needs its own routine slot: the slot's exercise or one of its listed alternatives.
+  if (!assignSlots(slots, normalized.map(entry => entry.exerciseId))) throw invalidPlan();
   return normalized;
+}
+
+/** Gives each exercise a distinct slot it may fill, in any order; null when that is impossible. */
+export function assignSlots(slots: readonly string[], exerciseIds: readonly string[]): number[] | null {
+  const fits = (id: string, slot: number) => slots[slot] === id || (alternatives[slots[slot]]?.includes(id) ?? false);
+  const taken = new Array<boolean>(slots.length).fill(false);
+  const result: number[] = [];
+  const place = (i: number): boolean => {
+    if (i === exerciseIds.length) return true;
+    for (let slot = 0; slot < slots.length; slot++) {
+      if (taken[slot] || !fits(exerciseIds[i], slot)) continue;
+      taken[slot] = true; result[i] = slot;
+      if (place(i + 1)) return true;
+      taken[slot] = false;
+    }
+    return false;
+  };
+  return exerciseIds.length <= slots.length && place(0) ? result : null;
 }
 
 export function rewardSetAt(plan: readonly PlanEntry[], ordinal: number): { exerciseId: string; alternatives: readonly string[] } | null {

@@ -1,3 +1,18 @@
+## December 4, 2026 - Goal shapes each workout's moves, order and dose; rest-dial glow seam (local, not published)
+
+- Owner ask: make the plan actually customize workouts (moves and order) to the goal. Before, every goal got the same six moves in the same slot order, and new lifters and under-18s (the owner, with no birthday saved) always got 2 x 12 whatever the goal.
+- `planWorkouts` now takes a style from the goals (strength > athletic > muscle > stamina/fat loss > abs > posture/mobility > health). Order: big lifts first, core last (ACSM 2009); posture puts rows/pulldowns first (priority principle, Simão 2012); stamina/fat loss and muscle alternate legs and upper body. Moves: loaded versions for strength/power/muscle; bird dogs for posture. Short sessions keep what matters for the goal (strength drops core; abs keeps core; posture keeps pulls). Dose: strength 3 x 6, power 3 x 5, muscle 3 x 10, stamina 2 x 15; new lifters and under-18s stay within 2 sets of 8–15 but still follow the goal (strength 2 x 8, muscle 2 x 10). Abs adds 3 core sets; posture adds 3 pull sets. Rest follows reps: 180 s at 6 or fewer, 90 s to 12, 60 s above.
+- Order support: client `coachPlan` and server `normalizeRewardPlan` now accept any order where each move fills its own routine slot (small matching search), instead of slot order only. Two moves for one slot, unknown moves and other-routine moves are still rejected. **Publishing needs a `moveWorkoutReward` deploy before hosting**, or reordered workouts are refused reward allocation.
+- Existing saved plans: `upgradeSavedPlan` rebuilds a version-4 `ai-plan` once when Fitness opens (after the age check), only if this device's saved planner answers give the same week, minutes and equipment; otherwise the plan waits for the next "Build my plan". Train shows "Built for your goal: <dose>. <focus>".
+- Rest timer: the orange ring's CSS `drop-shadow` filter showed a square seam on Android (owner screenshot). Replaced with a wider, faint second ring and `overflow: visible`; no filter.
+- Also fixed a `tsc` error from 904db1e3 (`saveConfirmedProfileSnapshot` parameter type); `npm run build` doesn't typecheck, so it had slipped through.
+- Checks: per-goal workout tests, reward order tests, upgrade tests; `npm run typecheck`, Functions `tsc --noEmit`, `npm run build`, `npm run test` (5738 passed), `npm run lint`. Not checked signed in or on the phone (seam is Android-specific).
+
+Next three tasks
+1. Owner says publish: deploy `moveWorkoutReward` and `warmSocialReaders` (diff against live first), then hosting.
+2. On the phone: open Fitness, confirm Today shows the goal-ordered workout, and the rest ring has no square edge.
+3. Owner adds a birthday under Train so adult doses and increases apply.
+
 ## December 4, 2026 - Set-to-set weights inside a workout (local, not published)
 
 - Owner ask: after a set like leg press 140 lb × 12, the next set should be heavier for fewer reps (their example: 170 × 7), using a method known to work, for every exercise.

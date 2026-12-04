@@ -22,18 +22,21 @@ describe('MOVE reward plan admission', () => {
     expect(normalized).not.toBe(plan);
   });
 
-  it('rejects malformed, out-of-order, duplicate, cross-routine and transitive-only plans', () => {
+  it('rejects malformed, duplicate, cross-routine, transitive-only and slot-sharing plans', () => {
     for (const plan of [
       null, {}, [], Array(1), [null], [[]], ['leg-press'], [entry('unknown')], [entry('constructor')],
       [{ sets: 1 }], [{ exerciseId: 'leg-press' }], [{ ...entry('leg-press'), xp: 5 }],
       [Object.assign(Object.create({ exerciseId: 'leg-press' }), { sets: 1 })],
       Object.assign([entry('leg-press')], { xp: 5 }),
-      [entry('forearm-plank'), entry('leg-press')], [entry('dead-bug'), entry('dead-bug')],
-      [entry('bird-dog'), entry('dead-bug')], [entry('lat-pulldown')], [entry('reverse-crunch')],
+      [entry('leg-press'), entry('bodyweight-squat')], [entry('dead-bug'), entry('dead-bug')],
+      [entry('lat-pulldown')], [entry('reverse-crunch')],
       [...routineA.map(id => entry(id)), entry('knee-plank')],
     ]) {
       expect(() => normalizeRewardPlan('A', plan)).toThrowError(invalid);
     }
+    // Goal-based plans may reorder moves when each still fills its own slot.
+    expect(normalizeRewardPlan('A', [entry('forearm-plank'), entry('leg-press')]).map(e => e.exerciseId)).toEqual(['forearm-plank', 'leg-press']);
+    expect(normalizeRewardPlan('A', [entry('bird-dog'), entry('dead-bug')])).toHaveLength(2);
     for (const routine of [null, {}, 'a', 'C', 'toString']) {
       expect(() => normalizeRewardPlan(routine, [entry('leg-press')])).toThrowError(invalid);
     }

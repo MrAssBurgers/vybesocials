@@ -16,6 +16,39 @@ const dayIcon: Record<PlanDayKind, typeof Dumbbell> = { strength: Dumbbell, card
 const storageKey = (owner: MoveOwner) => 'vybe.move.aiPlan.' + JSON.stringify([owner.uid, owner.profileId]);
 const presetGear: Record<PlanLocation, GymEquipmentId[]> = { gym: [], 'home-dumbbells': ['dumbbells'], 'home-bodyweight': [], outdoors: ['turf'] };
 const label = (id: GymEquipmentId) => gymEquipment.find(([key]) => key === id)!;
+/** Version 5: the goal sets each workout's moves, order, sets, reps and rest. */
+export const SAVED_PLAN_VERSION = 5;
+const scheduleOf = (plan: WeeklyPlan) => plan.week.map(d => ({ kind: d.kind, title: d.title, minutes: d.minutes, ...(d.routine ? { routine: d.routine } : {}) }));
+const dayKey = (d: unknown) => { const v = (d ?? {}) as Record<string, unknown>; return [v.kind, v.title, v.minutes, v.routine ?? ''].join('|'); };
+
+/** The `move_preferences/saved-plan` document for a weekly plan; Start and the Today card read it. */
+function savedPlanDoc(next: WeeklyPlan, list: PlanWorkout[]) {
+  const first = list[0];
+  return { routine: first.routine, minutes: next.input.minutes, days: Math.min(3, Math.max(1, next.strengthDays)), title: first.title, custom: first.exercises,
+    workouts: Object.fromEntries(list.map(w => [w.routine, { title: w.title, custom: w.exercises }])), source: 'ai-plan', equipment: next.equipment,
+    schedule: scheduleOf(next), updatedAt: Date.now(), version: SAVED_PLAN_VERSION };
+}
+
+/**
+ * Rebuilds a plan saved by an older version of the planner, so its workouts follow the current goal rules.
+ * Only when this device's saved plan answers produce the same week, minutes and equipment, so a plan
+ * made elsewhere is never replaced.
+ */
+export async function upgradeSavedPlan(owner: MoveOwner, youth: boolean, saved: unknown): Promise<boolean> {
+  const doc = saved as Record<string, unknown> | null;
+  if (!doc || doc.source !== 'ai-plan' || Number(doc.version) >= SAVED_PLAN_VERSION) return false;
+  let input: PlanInput;
+  try { input = { ...JSON.parse(localStorage.getItem(storageKey(owner)) ?? 'null')?.input, youth }; } catch { return false; }
+  if (!validPlanInput(input)) return false;
+  const next = buildWeeklyPlan(input);
+  const list = planWorkouts(next);
+  const sameWeek = Array.isArray(doc.schedule) && doc.schedule.map(dayKey).join(',') === scheduleOf(next).map(dayKey).join(',');
+  const sameGear = Array.isArray(doc.equipment) && [...doc.equipment].sort().join(',') === [...next.equipment].sort().join(',');
+  if (!list.length || !sameWeek || !sameGear || Number(doc.minutes) !== input.minutes) return false;
+  await setDocument('profiles/' + owner.profileId + '/move_preferences', 'saved-plan', savedPlanDoc(next, list), false);
+  window.dispatchEvent(new Event(PLAN_SAVED_EVENT));
+  return true;
+}
 
 /** AI plan builder: your gym's real equipment, your goals, an evidence engine for the numbers and an AI coach for the why. */
 export function MoveAIPlan({ owner, youth, onStart }: { owner: MoveOwner; youth: boolean; onStart: (plan: BuddyPlan, equipment?: string[]) => void }) {
@@ -74,12 +107,9 @@ export function MoveAIPlan({ owner, youth, onStart }: { owner: MoveOwner; youth:
     const list = planWorkouts(next);
     if (!list.length) return;
     const first = list[0];
-    const saved = { routine: first.routine, minutes: next.input.minutes, days: Math.min(3, Math.max(1, next.strengthDays)), title: first.title, custom: first.exercises,
-      workouts: Object.fromEntries(list.map(w => [w.routine, { title: w.title, custom: w.exercises }])), source: 'ai-plan', equipment: next.equipment,
-      schedule: next.week.map(d => ({ kind: d.kind, title: d.title, minutes: d.minutes, ...(d.routine ? { routine: d.routine } : {}) })), updatedAt: Date.now(), version: 4 };
     try {
-      await setDocument('profiles/' + owner.profileId + '/move_preferences', 'saved-plan', saved, false);
-      setApplied('Your workouts now follow this plan: ' + first.dose + '.');
+      await setDocument('profiles/' + owner.profileId + '/move_preferences', 'saved-plan', savedPlanDoc(next, list), false);
+      setApplied('Your workouts now follow this plan: ' + first.dose + '. ' + first.focus);
       window.dispatchEvent(new Event(PLAN_SAVED_EVENT));
     } catch { setApplied('Your plan is ready below, but it could not be saved to your account. Try again.'); }
   }
@@ -159,6 +189,7 @@ export function MoveAIPlan({ owner, youth, onStart }: { owner: MoveOwner; youth:
       </li>; })}</ol>
       {applied && <p role="status" className="mv-aiplan__applied"><Check aria-hidden/>{applied}</p>}
       {workouts.length > 0 && <div className="mv-aiplan__workouts"><h3><Dumbbell aria-hidden/>Your workouts</h3>
+        <p className="mv-soft mv-small">Built for your goal: {workouts[0].dose}. {workouts[0].focus}</p>
         {workouts.map(w => <article key={w.routine}><b>Workout {w.routine}</b><ul>{w.exercises.map(e => <li key={e.exerciseId}>
           <span>{exerciseCatalog[e.exerciseId]?.name ?? e.exerciseId}</span><small>{e.sets} x {e.target}{exerciseCatalog[e.exerciseId]?.measure === 'seconds' ? ' s' : ''}</small></li>)}</ul></article>)}
         <p className="mv-aiplan__cites">Sets and reps from <a href={planSources.acsm2009.url} target="_blank" rel="noopener noreferrer">ACSM</a>, <a href={planSources.schoenfeld2017.url} target="_blank" rel="noopener noreferrer">Schoenfeld 2017</a> and <a href={planSources.faigenbaum2009.url} target="_blank" rel="noopener noreferrer">NSCA youth guidance</a>. They adapt to your equipment.</p></div>}

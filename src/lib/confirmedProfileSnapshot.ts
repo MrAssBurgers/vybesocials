@@ -22,7 +22,8 @@ export function authCreatedAtMs(user: { uid?: string; metadata?: { creationTime?
   return Number.isSafeInteger(ms) && ms > 0 ? ms : null;
 }
 
-export function saveConfirmedProfileSnapshot(profile: { id?: unknown; user_id?: unknown; onboarding_completed?: unknown } & Record<string, unknown>, uid: string, createdAtMs: number | null, now = Date.now()): void {
+export function saveConfirmedProfileSnapshot(confirmed: object, uid: string, createdAtMs: number | null, now = Date.now()): void {
+  const profile = confirmed as { id?: unknown; user_id?: unknown; onboarding_completed?: unknown } & Record<string, unknown>;
   try {
     // Only a finished, owned profile can open the app before the server answers.
     if (!createdAtMs || profile.user_id !== uid || typeof profile.id !== 'string' || !profile.id || profile.onboarding_completed !== true) {

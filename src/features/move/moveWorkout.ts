@@ -229,33 +229,58 @@ export function isEmptySession(session: MoveSession): boolean {
   return session.status !== 'active' && session.logs.length === 0 && !(session.cardio && session.cardio.seconds > 0);
 }
 
+/** Gives each exercise its own routine slot (the slot's move or a listed alternative), in any order. Mirrors the reward server. */
+export function assignSlots(slots: readonly string[], ids: readonly string[]): number[] | null {
+  const fits = (id: string, slot: number) => slots[slot] === id || exerciseCatalog[slots[slot]].alternatives.includes(id);
+  const taken = slots.map(() => false);
+  const result: number[] = [];
+  const place = (i: number): boolean => {
+    if (i === ids.length) return true;
+    for (let slot = 0; slot < slots.length; slot++) {
+      if (taken[slot] || !fits(ids[i], slot)) continue;
+      taken[slot] = true; result[i] = slot;
+      if (place(i + 1)) return true;
+      taken[slot] = false;
+    }
+    return false;
+  };
+  return ids.length <= slots.length && place(0) ? result : null;
+}
+
+/** Rest between sets from the rep target: heavy sets 3 min, moderate 90 s, high-rep 60 s (ACSM 2009). */
+export function restForTarget(target: number, measure: Measure): number {
+  if (measure === 'seconds') return 90;
+  return target <= 6 ? 180 : target <= 12 ? 90 : 60;
+}
+
 /**
- * Turns a coach workout into plan entries. Each exercise keeps its routine slot (so rewards
- * still validate), swaps to an allowed alternative for that slot when equipment is missing,
- * and keeps sets and targets inside safe bounds.
+ * Turns a coach or plan workout into plan entries, in the order given. Each exercise takes its own
+ * routine slot (so rewards still validate), swaps to an allowed alternative for that slot when
+ * equipment is missing, and keeps sets and targets inside safe bounds. Rest follows the rep target.
  */
 export function coachPlan(items: MoveCustomExercise[], routine: MoveRoutine, equipment: string[], restricted: string[], lighter = false): MovePlanEntry[] {
   const slots = moveRoutines[routine];
-  const plan: MovePlanEntry[] = [];
-  let nextSlot = 0;
+  const kept: MoveCustomExercise[] = [];
   for (const item of items.slice(0, slots.length)) {
-    if (!knownExercise(item.exerciseId)) continue;
-    let slot = nextSlot;
-    while (slot < slots.length && slots[slot] !== item.exerciseId && !exerciseCatalog[slots[slot]].alternatives.includes(item.exerciseId)) slot++;
-    if (slot === slots.length) continue;
-    nextSlot = slot + 1;
-    const slotId = slots[slot];
+    if (knownExercise(item.exerciseId) && !kept.some(k => k.exerciseId === item.exerciseId) &&
+      assignSlots(slots, [...kept, item].map(k => k.exerciseId))) kept.push(item);
+  }
+  const assigned = assignSlots(slots, kept.map(k => k.exerciseId)) ?? [];
+  const plan: MovePlanEntry[] = [];
+  kept.forEach((item, i) => {
+    const slotId = slots[assigned[i]];
+    const later = kept.slice(i + 1).map(k => k.exerciseId).filter(id => allowed(id, equipment, restricted));
     const choices = [item.exerciseId, slotId, ...exerciseCatalog[slotId].alternatives];
-    const id = choices.find(candidate => allowed(candidate, equipment, restricted) && !plan.some(entry => entry.exerciseId === candidate));
-    if (!id) continue;
+    const id = choices.find(candidate => allowed(candidate, equipment, restricted) && !plan.some(entry => entry.exerciseId === candidate) && !later.includes(candidate));
+    if (!id) return;
     const ex = exerciseCatalog[id];
     const sets = Math.min(lighter ? 1 : 3, Math.max(1, Math.round(item.sets) || 1));
     const [min, max] = ex.measure === 'seconds' ? [10, 60] : [4, 15];
     const asked = id === item.exerciseId && Number.isFinite(item.target) ? Math.round(item.target) : ex.target;
     const target = Math.min(max, Math.max(min, lighter ? Math.min(asked, ex.target) : asked));
     const note = typeof item.note === 'string' ? item.note.trim().slice(0, 160) : '';
-    plan.push({ ...planEntry(id, sets, false), target, suggestion: note || (ex.usesLoad ? practiceCue : bodyweightCue) });
-  }
+    plan.push({ ...planEntry(id, sets, false), target, restSeconds: restForTarget(target, ex.measure), suggestion: note || (ex.usesLoad ? practiceCue : bodyweightCue) });
+  });
   return plan;
 }
 
