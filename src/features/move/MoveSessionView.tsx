@@ -1,8 +1,10 @@
 import { lazy, Suspense, useEffect, useState, type CSSProperties, type FormEvent } from 'react';
-import { Check, CheckCheck, ChevronDown, Flag, History, Minus, Plus, Repeat2, SkipForward, Sparkles, Target, TrendingUp, Undo2 } from 'lucide-react';
+import { ArrowRight, Check, CheckCheck, ChevronDown, Clock, Dumbbell, Flag, History, Minus, Plus, Repeat2, SkipForward, Sparkles, Target, Timer, Trophy, TrendingDown, TrendingUp, Undo2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { MoveRestTimer } from './MoveRestTimer';
-import { ExerciseMotion } from './ExerciseMotion';
+import { ExerciseMotion, Figure } from './ExerciseMotion';
+import { demos } from './exerciseDemos';
+import { buildRecap, type Trend } from './moveRecap';
 import { restRemainingMs } from './restTimer';
 import { adjustTimer, resetTimer, restAfter, setTimerLength, skipMovement } from './moveWorkout';
 import { readRestAdjust, saveRestAdjust } from './restPrefs';
@@ -75,6 +77,30 @@ function RampLine({ session }: { session: MoveSession }) {
   })}</ol>;
 }
 
+const gearNames: Record<string, string> = { dumbbells: 'dumbbells', bench: 'a bench', 'leg-press': 'a leg press machine', 'lat-pulldown': 'a cable machine' };
+const gearText = (id: string) => {
+  const ex = exerciseCatalog[id];
+  if (!ex.equipment.length) return 'No equipment';
+  const text = ex.equipment.map(g => gearNames[g] ?? g).join(' and ');
+  return 'Needs ' + text;
+};
+
+/** Alternatives for the current exercise, each with how it moves and what it needs. */
+function SwapPanel({ session, change, busy, swaps, onClose }: { session: MoveSession; change: Props['change']; busy: boolean; swaps: string[]; onClose: () => void }) {
+  const current = exerciseCatalog[session.plan[session.exerciseIndex].exerciseId];
+  return <section id="mv-swap-panel" className="mv-swapsheet" aria-labelledby="mv-swap-title">
+    <div className="mv-swapsheet__head">
+      <div><h3 id="mv-swap-title">Change exercise</h3><p className="mv-soft">Instead of {current.name}. Your sets and progress carry over to the new move.</p></div>
+      <button type="button" className="mv-swapsheet__close" aria-label="Close" onClick={onClose}><X aria-hidden/></button>
+    </div>
+    <ul>{swaps.map(id => { const ex = exerciseCatalog[id], demo = demos[id]; return <li key={id}>
+      <span className="mv-swapsheet__fig" aria-hidden="true">{demo && <Figure demo={demo} t={.6} compact/>}</span>
+      <span className="mv-swapsheet__text"><b>{ex.name}</b><small>{gearText(id)}{ex.measure === 'seconds' ? ', timed hold' : ex.usesLoad ? ', add weight' : ', bodyweight'}</small><small className="mv-soft">{ex.cues[0]}</small></span>
+      <Button type="button" size="sm" disabled={busy} onClick={() => { change(substitute(session, id)); onClose(); }} aria-label={'Use ' + ex.name}>Use this</Button>
+    </li>; })}</ul>
+  </section>;
+}
+
 function UndoSet({ session, change, busy }: Props) {
   if (!canUndoLastSet(session)) return null;
   const last = session.logs.at(-1)!;
@@ -88,6 +114,7 @@ export function MoveSessionView({ session, change, busy, history = [], youth }: 
   const setCount = session.logs.filter(log => log.planIndex === session.exerciseIndex).length;
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [restPrefs, setRestPrefs] = useState(readRestAdjust);
+  const [swapOpen, setSwapOpen] = useState(false);
   if (!exercise) return <p role="alert">This movement is unavailable. Return to your workout history.</p>;
   const lastLog = session.logs.at(-1);
   const swaps = availableSubstitutions(session);
@@ -151,12 +178,12 @@ export function MoveSessionView({ session, change, busy, history = [], youth }: 
           return was !== current.target && <p className="mv-note" role="status">{current.target > was ? 'Up' : 'Down'} from {was} to {current.target} {exercise.measure} after your last set.</p>; })()}
         <SetForm key={session.id + ':' + session.exerciseIndex + ':' + setCount} session={session} busy={busy} change={change} previous={previous} youth={youth} restAdjust={restPrefs}/>
         <div className="mv-side-actions">
-          {swaps.length > 0 && <label className="mv-swap"><Repeat2 aria-hidden/><span className="sr-only">Swap this exercise</span><select aria-label="Swap this exercise" value="" onChange={e => {if (e.target.value) change(substitute(session,e.target.value));}}>
-            <option value="">Swap exercise…</option>{swaps.map(id => <option key={id} value={id}>{exerciseCatalog[id].name}</option>)}
-          </select></label>}
+          {swaps.length > 0 && <Button type="button" variant="outline" className="mv-swap-btn" aria-expanded={swapOpen} aria-controls="mv-swap-panel" onClick={() => setSwapOpen(o => !o)}>
+            <Repeat2 aria-hidden/>Change exercise</Button>}
           <Button type="button" variant="ghost" disabled={busy} onClick={()=>change(skipMovement(session))}><SkipForward aria-hidden/>Skip this movement</Button>
           <UndoSet session={session} change={change} busy={busy}/>
         </div>
+        {swapOpen && swaps.length > 0 && <SwapPanel session={session} change={change} busy={busy} swaps={swaps} onClose={() => setSwapOpen(false)}/>}
       </>}
     </article>
     {confirmEnd ? <div className="mv-panel mv-flow mv-confirm" role="group" aria-label="Finish early"><h3>Finish this session early?</h3><p>Your logged sets will stay in your history.</p><div className="mv-actions"><Button disabled={busy} onClick={() => change(finishPartial(session))}>Save partial workout</Button><Button variant="outline" onClick={() => setConfirmEnd(false)}>Keep training</Button></div></div> :
@@ -261,39 +288,64 @@ function useCountUp(target: number, run: boolean) {
   return value;
 }
 
-function Stat({ value, label, animate }: { value: number; label: string; animate: boolean }) {
+function Stat({ value, label, animate, icon, format = String }: { value: number; label: string; animate: boolean; icon: React.ReactNode; format?: (n: number) => string }) {
   const shown = useCountUp(value, animate);
-  return <div className="mv-stat"><b>{shown}</b><span>{label}</span></div>;
+  return <div className="mv-stat">{icon}<b>{format(shown)}</b><span>{label}</span></div>;
 }
 
-export function MoveSummary({ session, change, busy }: Props) {
+const trendIcon = (trend: Trend) => trend === 'up' ? <TrendingUp aria-hidden/> : trend === 'down' ? <TrendingDown aria-hidden/> : trend === 'same' ? <Minus aria-hidden/> : <Sparkles aria-hidden/>;
+const feelings: { key: MoveEffort; label: string }[] = [{ key: 'easy', label: 'Easy' }, { key: 'moderate', label: 'Moderate' }, { key: 'hard', label: 'Hard' }];
+
+export function MoveSummary({ session, change, busy, history = [], youth = true }: Props) {
   const [minutes,setMinutes] = useState(10);
   const complete = session.status === 'completed';
   const [fresh] = useState(() => complete && Date.now() - session.updatedAt < 60000);
   const reduce = typeof window !== 'undefined' && (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('reduce-motion'));
   const animate = fresh && !reduce;
-  const movements = new Set(session.logs.map(l => l.exerciseId)).size;
-  const reps = session.logs.filter(l => l.measure === 'reps').reduce((n, l) => n + l.amount * (exerciseCatalog[l.exerciseId]?.perSide ? 2 : 1), 0);
-  const lastAt = session.logs.at(-1)?.at ?? session.startedAt;
-  const activeMinutes = Math.max(1, Math.round((lastAt - session.startedAt) / 60000));
-  const grouped = session.logs.reduce<{ id: string; logs: typeof session.logs }[]>((acc, log) => {
-    const last = acc.at(-1);
-    if (last && last.id === log.exerciseId) last.logs.push(log); else acc.push({ id: log.exerciseId, logs: [log] });
-    return acc;
-  }, []);
-  return <article className="mv-panel mv-flow mv-summary" data-celebrate={complete} data-fresh={fresh || undefined}>
+  const recap = buildRecap(session, history, { youth });
+  const unit = session.unit;
+  const number = (n: number) => n.toLocaleString();
+  const date = new Date(session.startedAt).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+  return <article className="mv-panel mv-flow mv-summary mv-recap" data-celebrate={complete} data-fresh={fresh || undefined}>
     {complete && <div className="mv-confetti" aria-hidden="true">{Array.from({length:18},(_,i)=><i key={i} style={{'--i':i} as CSSProperties}/>)}</div>}
-    <div className="mv-medal" aria-hidden="true">{complete ? <CheckCheck/> : <Flag/>}</div>
-    <div className="mv-kicker mv-kicker--center">{complete ? 'Workout complete' : 'Partial workout'}</div>
-    <h2 className="mv-center">{complete ? 'That’s another planned session done.' : 'Every logged set still counts.'}</h2>
-    <p className="mv-center mv-soft">Workout {session.routine} · {new Date(session.startedAt).toLocaleDateString()}{session.provenance === 'imported' ? ' · Imported' : ''}</p>
-    {session.logs.length > 0 && <div className="mv-stats">
-      <Stat value={session.logs.length} label={session.logs.length === 1 ? 'set' : 'sets'} animate={animate}/>
-      <Stat value={movements} label={movements === 1 ? 'movement' : 'movements'} animate={animate}/>
-      {reps > 0 ? <Stat value={reps} label="total reps" animate={animate}/> : <Stat value={activeMinutes} label="minutes" animate={animate}/>}
-    </div>}
-    {session.logs.length > 0 && <ul className="mv-log">{grouped.map((group, gi) => <li key={gi}><span>{exerciseCatalog[group.id]?.name}</span>
-      <span className="mv-log__sets">{group.logs.map((log, i) => <strong key={i} data-effort={log.effort}>{log.amount} {log.measure}{exerciseCatalog[log.exerciseId]?.perSide ? ' / side' : ''}{log.load != null ? ' · ' + log.load + ' ' + log.unit : ''}</strong>)}</span></li>)}</ul>}
+    <header className="mv-recap__hero">
+      <div className="mv-medal" aria-hidden="true">{complete ? (recap.bests.length ? <Trophy/> : <CheckCheck/>) : <Flag/>}</div>
+      <div className="mv-kicker mv-kicker--center">{complete ? 'Workout ' + session.routine + ' complete' : 'Partial workout'}</div>
+      <h2 className="mv-center">{recap.headline}</h2>
+      <p className="mv-center mv-soft">{date}{session.logs.length ? ', ' + recap.minutes + ' min' : ''}{session.provenance === 'imported' ? ', imported' : ''}</p>
+    </header>
+    {session.logs.length > 0 && <>
+      <div className="mv-stats">
+        <Stat icon={<Clock aria-hidden/>} value={recap.minutes} label="minutes" animate={animate}/>
+        <Stat icon={<Check aria-hidden/>} value={recap.sets} label={'of ' + recap.plannedSets + ' sets'} animate={animate}/>
+        {recap.volume > 0 ? <Stat icon={<Dumbbell aria-hidden/>} value={recap.volume} label={unit + ' lifted'} animate={animate} format={number}/>
+          : recap.reps > 0 ? <Stat icon={<Repeat2 aria-hidden/>} value={recap.reps} label="total reps" animate={animate}/>
+          : <Stat icon={<Timer aria-hidden/>} value={recap.holdSeconds} label="seconds held" animate={animate}/>}
+      </div>
+      {recap.volumeChange != null && <p className="mv-recap__delta" data-trend={recap.volumeChange > 0 ? 'up' : recap.volumeChange < 0 ? 'down' : 'same'}>
+        {recap.volumeChange > 0 ? <TrendingUp aria-hidden/> : recap.volumeChange < 0 ? <TrendingDown aria-hidden/> : <Minus aria-hidden/>}
+        {recap.volumeChange === 0 ? 'Same weight moved as your last Workout ' + session.routine : Math.abs(recap.volumeChange) + '% ' + (recap.volumeChange > 0 ? 'more' : 'less') + ' weight moved than your last Workout ' + session.routine}
+      </p>}
+      <section className="mv-recap__feel" aria-label="How your sets felt">
+        <h3>How it felt</h3>
+        <div className="mv-recap__bar" aria-hidden="true">{feelings.map(f => recap.efforts[f.key] > 0 && <i key={f.key} data-effort={f.key} style={{ flexGrow: recap.efforts[f.key] }}/>)}</div>
+        <ul>{feelings.map(f => <li key={f.key} data-effort={f.key}><i aria-hidden/>{f.label}<b>{recap.efforts[f.key]}</b></li>)}</ul>
+      </section>
+      {recap.bests.length > 0 && <section className="mv-recap__bests" aria-label="New personal bests">
+        <h3><Trophy aria-hidden/>New personal bests</h3>
+        <ul>{recap.bests.map(b => <li key={b.exerciseId}><b>{exerciseCatalog[b.exerciseId]?.name}</b><span>{b.text}</span></li>)}</ul>
+      </section>}
+      <section aria-label="Exercises">
+        <h3 className="mv-recap__title">Your sets</h3>
+        <ol className="mv-recap__list">{recap.exercises.map(e => { const ex = exerciseCatalog[e.exerciseId]; return <li key={e.exerciseId} className="mv-recap__ex">
+          <div className="mv-recap__exhead"><b>{e.name}</b>{e.best && <span className="mv-recap__pr"><Trophy aria-hidden/>Best</span>}</div>
+          <span className="mv-log__sets">{e.logs.map((log, i) => <strong key={i} data-effort={log.effort}>{log.load != null && log.load > 0 ? loadText(e.exerciseId, log.load, log.unit) + ' × ' : ''}{log.amount}{log.measure === 'seconds' ? ' s' : ''}{ex?.perSide ? ' each side' : ''}</strong>)}</span>
+          <p className="mv-recap__vs" data-trend={e.trend}>{trendIcon(e.trend)}{e.vsLast}</p>
+          {e.next && <p className="mv-recap__next"><Target aria-hidden/><span>Next time</span><strong>{e.next.label}</strong></p>}
+        </li>; })}</ol>
+      </section>
+      {complete && session.provenance !== 'imported' && <p className="mv-recap__up"><ArrowRight aria-hidden/><span>Next up: <b>Workout {recap.nextRoutine}</b>{recap.efforts.hard > 0 ? '. Some sets were hard, so give those muscles a day to recover.' : '.'}</span></p>}
+    </>}
     {session.logs.length === 0 && <p>You ended this session before logging a set.</p>}
     {session.provenance === 'imported' && session.cardio && <p>Cardio: {Math.floor(session.cardio.seconds / 60)}m {session.cardio.seconds % 60}s</p>}
     {complete && session.provenance !== 'imported' && <section className="mv-flow mv-cardio">

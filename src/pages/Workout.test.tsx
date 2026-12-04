@@ -130,12 +130,12 @@ describe('manual workout route', { timeout: 20000 }, () => {
     await logReps(user, 7);
 
     expect(heading('Session recap')).toBeVisible();
-    expect(screen.getByText('Workout complete')).toBeVisible();
+    expect(screen.getByText(/^Workout [AB] complete$/)).toBeVisible();
     expect(currentWorkout()?.logs.map(log => [log.amount, log.method])).toEqual([[5, 'manual'], [6, 'manual'], [7, 'manual']]);
     await click(user, 'Workout dashboard');
     expect(screen.getByText('3 sets logged')).toBeVisible();
     await click(user, /Workout A.*3 sets.*Completed/i);
-    expect(screen.getByText(/7 reps.*side/i)).toBeVisible();
+    expect(screen.getByText('7 each side')).toBeVisible();
     expect(heading('Optional cardio')).toBeVisible();
   });
 
@@ -163,8 +163,8 @@ describe('manual workout route', { timeout: 20000 }, () => {
     expect(screen.getByText('Partial workout')).toBeVisible();
     await click(user, 'Workout dashboard');
     await click(user, /Workout A.*1 sets?.*Partial/i);
-    expect(screen.getByText(/8 reps.*15 kg/i)).toBeVisible();
-    expect(screen.queryByText('Workout complete')).toBeNull();
+    expect(screen.getByText('15 kg × 8')).toBeVisible();
+    expect(screen.queryByText(/^Workout [AB] complete$/)).toBeNull();
   });
 
   it('keeps a failed local save on its form and provides a retry for cloud errors', async () => {

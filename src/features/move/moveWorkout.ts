@@ -456,8 +456,10 @@ export function logSet(session: MoveSession, input: MoveSetInput, now = Date.now
     return { ...logged, status: session.skipped?.length?'partial':'completed', phase: 'summary', timer: null };
   }
   const upcoming = setNumber < entry.sets ? setPlan(entry, setNumber, session.unit) : null;
+  // A hard set eases the exercises still to come. The current one keeps its plan target: its next set is set
+  // from this one below, and a finished exercise's target is what next week's progression reads.
   let plan = log.effort === 'hard' ? session.plan.map((step, index) =>
-    index < session.exerciseIndex ? step : {
+    index <= session.exerciseIndex ? step : {
       ...step, target: Math.min(step.target, exerciseCatalog[step.exerciseId].target), suggestedLoad: null,
       suggestion: 'That set felt hard. Keep the remaining sets comfortable or finish early.',
     }) : session.plan;

@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { MoveSessionView } from './MoveSessionView';
-import { beginSets, createSession, nextAfterRest, type MoveSession } from './moveWorkout';
+import { MoveSessionView, MoveSummary } from './MoveSessionView';
+import { beginSets, createSession, logSet, nextAfterRest, type MoveSession } from './moveWorkout';
 
 afterEach(cleanup);
 
@@ -77,5 +77,39 @@ describe('rest timer controls and changed reps on the workout screen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Skip rest' }));
     expect(screen.getByText('Up from 8 to 10 reps after your last set.')).toBeTruthy();
     expect((screen.getByLabelText('Reps completed') as HTMLInputElement).placeholder).toBe('10');
+  });
+});
+
+describe('changing an exercise', () => {
+  it('opens a list of alternatives with what each needs and swaps on "Use this"', () => {
+    const session = beginSets(createSession({ id: 'swap', routine: 'A', readiness: 'ready', minutes: 45, experience: 'regular', unit: 'lb', youth: false,
+      custom: [{ exerciseId: 'leg-press', sets: 3, target: 8 }] }));
+    render(<Fixture initial={session} youth={false}/>);
+    const open = screen.getByRole('button', { name: 'Change exercise' });
+    expect(open.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(open);
+    expect(open.getAttribute('aria-expanded')).toBe('true');
+    const panel = screen.getByRole('region', { name: 'Change exercise' });
+    expect(panel.textContent).toContain('Instead of Leg press');
+    expect(panel.textContent).toContain('No equipment, bodyweight');
+    expect(panel.textContent).toContain('Needs dumbbells and a bench, add weight');
+    fireEvent.click(screen.getByRole('button', { name: 'Use Goblet squat to a bench' }));
+    expect(screen.queryByRole('region', { name: 'Change exercise' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Goblet squat to a bench' })).toBeTruthy();
+  });
+});
+
+describe('workout recap', () => {
+  it('shows the headline, sets, comparison and next workout', () => {
+    let s = beginSets(createSession({ id: 'done', now: 1000, routine: 'A', readiness: 'ready', minutes: 45, experience: 'regular', unit: 'lb', youth: false,
+      custom: [{ exerciseId: 'leg-press', sets: 1, target: 8 }] }), 1000);
+    s = logSet(s, { amount: 8, load: 150, unit: 'lb', effort: 'hard', youth: false }, 1000 + 20 * 60000);
+    render(<MoveSummary session={s} change={() => {}} busy={false} history={[s]} youth={false}/>);
+    expect(screen.getByText('Workout A complete')).toBeTruthy();
+    expect(screen.getByText('Every planned set done.')).toBeTruthy();
+    expect(screen.getByText('150 lb × 8')).toBeTruthy();
+    expect(screen.getByText('First time logged. This is your starting point.')).toBeTruthy();
+    expect(screen.getByText(/Next up:/).closest('p, div')?.textContent).toContain('Workout B');
+    expect(screen.getByText(/give those muscles a day to recover/)).toBeTruthy();
   });
 });

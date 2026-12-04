@@ -1,3 +1,28 @@
+## December 4, 2026 - Change-exercise picker and a new workout recap (local, not published)
+
+- Owner ask: redo the UI for changing a workout's exercise, and make the session recap look better and be more useful.
+- Change exercise: the "Swap exercise..." dropdown is now a "Change exercise" button that opens a panel. It shows each alternative with a small moving figure, its name, what it needs ("No equipment, bodyweight" or "Needs dumbbells and a bench, add weight"), the first cue, and a "Use this" button. The panel closes after a swap; sets and progress carry over as before.
+- Recap: new `moveRecap.ts` (`buildRecap`, `sessionVolume`). It compares against earlier finished workouts only, never this one, a later one or an open one. The finished screen now shows:
+  - A headline: N new personal bests, "You moved X% more", "Every planned set done." or "Every logged set still counts."
+  - A date line, and tiles for minutes, sets out of planned, and weight lifted (or reps, or seconds held).
+  - The volume change against the last workout of the same routine.
+  - An effort bar (easy, moderate, hard).
+  - New personal bests: heaviest, strongest estimated max, most reps or longest hold. A first time logged is the starting point, not a best.
+  - Each exercise's sets as chips, with a comparison to last time and what next time asks for.
+  - A "Next up: Workout B" line, with a recovery note after a hard set.
+- Bug fixed on the way: a hard set lowered the finished exercise's own rep target (bench planned 12 saved as 8), which skewed next week's progression and the recap's "Next time". Now only the exercises still to come are eased.
+- Design Critic: no session or channel available here, so the plan was not sent.
+- Checks:
+  - New `moveRecap.test.ts` (6 tests, including the hard-set fix), plus screen tests for the picker and the recap; page tests updated for the new recap wording.
+  - Checked in the dev app with mounted samples: recap with 3 bests, +15% volume, effort bar, per-exercise cards and "Next time" (200 lb x 4, 55 lb (27.5 + 27.5) x 12, 30 s); picker on leg press -> goblet squat to a bench kept 3 x 8 and closed.
+  - `npm run typecheck`, Functions `tsc`, `npm run lint`, `npm run build`, `npm run test` (5772 passed).
+  - Not checked signed in or on the phone.
+
+Next three tasks
+1. Owner says publish: deploy `moveWorkoutReward` and `warmSocialReaders` (diff against live first), then hosting.
+2. On the phone: finish a plan workout and check the recap; change an exercise mid-workout.
+3. Owner adds a birthday under Train so adult reserves and increases apply.
+
 ## December 4, 2026 - Next set's reps and the rest timer adapt; timer reset and length controls (local, not published)
 
 - Owner ask: after set 1 and set 2, change the next set's reps from what was done, not just the weight; make timers fit each workout; let the timer be reset and set to any length; make it useful.
