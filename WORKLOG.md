@@ -1,3 +1,16 @@
+## December 4, 2026 - Exercise figures rebuilt as real skeletons (local, not published)
+
+- Owner ask: the workout stick figures looked off and their feet were backwards; make every move look the way real people do it, like a skeleton traced over a person.
+- New `exerciseRig.ts`: a side-view skeleton with fixed bone lengths from standard body proportions (Winter 2009) on a 72-unit person, so limbs never stretch. Each pose is joint angles plus one planted point (feet, knees, hips or shoulders); hands and feet that touch a bench, wall, sled or floor are solved with two-bone inverse kinematics so they stay put. Feet are a heel-and-toe wedge whose toes point the way the person faces by default (the old feet pointed backwards).
+- New `exerciseDemos.ts`: start and finish poses for all 21 catalog moves from coaching cues (parallel squat with shins about 32 degrees forward, RDL hips back with soft knees, vertical forearms on presses and pulldowns, straight body lines on planks and bridges). Fixed gear drawn for bench, sled rail and seat, pulldown station, wall. Dumbbells show end-on with a hub, goblet held at the chest, pulldown cable to the bar.
+- `ExerciseMotion.tsx` renders separate thigh, shin, foot, torso, neck, upper arm and forearm; joints turn in arcs between key poses; dead bug and bird dog switch sides each rep; holds breathe. The body's drop-shadow filter is gone (it caused the same square seam as the rest ring on Android).
+- Checks: new figure tests for every move through the whole rep (bones keep length, planted points and hand/foot contacts don't slide, toes forward when standing, no joint through the floor, sides alternate). They caught an unreachable leg-press handle, a wall hand that fell short and a forearm plank sunk into the floor, all fixed. Every move reviewed frame by frame in headless Chrome, and all 21 mounted live in the dev app (animating, no broken paths). `npm run typecheck`, `npm run lint`, `npm run build`, `npm run test` (5748 passed; one unrelated test failed once under load and passed on rerun). Not checked signed in or on the phone.
+
+Next three tasks
+1. Owner says publish: deploy `moveWorkoutReward` and `warmSocialReaders` (diff against live first), then hosting.
+2. On the phone: open a workout and check the figures, the 12 / 8 / 4 build-up and the rest ring.
+3. Owner adds a birthday under Train so adult doses and increases apply.
+
 ## December 4, 2026 - Light-to-heavy sets that relearn the top weight (local, not published)
 
 - Owner ask: start each lift lighter and build up, e.g. dumbbell RDL 40 lb (20 + 20) × 12, then 60 × 8, then 80 × 4, for every workout, learning from "too hard".

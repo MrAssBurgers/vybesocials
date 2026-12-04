@@ -1,101 +1,19 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 import { exerciseCatalog } from './moveWorkout';
+import { blendPose, bone, mirrorLimbs, solvePose, type Point, type Skeleton } from './exerciseRig';
+import { demos, FLOOR, type Demo, type Prop } from './exerciseDemos';
 
-/* Side-view skeletal illustrations.
-   Each demo has two key poses. Bones rotate about their parent joint with (near) constant length,
-   so limbs swing through real arcs instead of stretching, and the root joint stays planted. */
+/* Side-view skeleton illustrations. Poses and bone lengths live in exerciseDemos.ts and exerciseRig.ts. */
 
-type Point = [number, number];
-// Landmark order: head, shoulder, hip, knee, foot, elbow, hand.
-type Pose = [Point, Point, Point, Point, Point, Point, Point];
-const HEAD = 0, SHOULDER = 1, HIP = 2, KNEE = 3, FOOT = 4, ELBOW = 5, HAND = 6;
-type Prop = 'dumbbell' | 'goblet' | 'sled' | 'bar';
-type Demo = {
-  start: Pose; finish: Pose; apparatus?: string;
-  /** Which joint stays put while the body moves. Standing work pivots on the foot, lying or seated work on the hip. */
-  root?: 'foot' | 'hip';
-  /** Labels for start→finish and finish→start. */
-  phases: [string, string];
-  /** Seconds for start→finish and back; the lowering half is the slower one. */
-  tempo?: [number, number];
-  hold?: 'breathe' | 'lift';
-  prop?: Prop;
-  /** Far-side limbs move opposite the near side (dead bug, bird dog). */
-  alternate?: boolean;
-  /** Joint whose path is traced to show range of motion. */
-  trail?: number;
-};
-
-const standing: Pose = [[66,18],[65,31],[65,55],[64,73],[64,91],[67,44],[66,54]];
-const squat: Pose = [[66,40],[62,50],[46,64],[71,69],[63,91],[75,49],[83,42]];
-const supine: Pose = [[22,81],[33,81],[66,81],[82,57],[98,86],[45,85],[58,85]];
-const tabletop: Pose = [[29,44],[43,53],[76,55],[77,78],[96,85],[40,70],[37,87]];
-const hinge: Pose = [[91,44],[79,44],[52,56],[66,72],[64,91],[81,58],[81,72]];
-const bench = 'M20 74 H88 M29 74 V91 M81 74 V91';
-const floor = 'M8 91 H120';
-const plankPose: Pose = [[26,50],[37,57],[61,66],[79,76],[99,85],[36,85],[20,85]];
-const kneePlank: Pose = [[27,52],[37,61],[60,69],[80,85],[97,82],[37,85],[20,85]];
-
-const demos: Record<string, Demo> = {
-  'bodyweight-squat': { start: standing, finish: squat, phases: ['Sit back', 'Drive up'], tempo: [1.5, 1.05], trail: HIP },
-  'goblet-squat-to-bench': { start: standing, finish: squat, apparatus: 'M24 69 H52 M29 69 V90 M48 69 V90', phases: ['Sit to the bench', 'Stand tall'], tempo: [1.5, 1.05], prop: 'goblet', trail: HIP },
-  'leg-press': { start: [[22,42],[27,53],[39,74],[62,49],[62,61],[34,63],[40,68]], finish: [[22,42],[27,53],[39,74],[65,55],[92,35],[34,63],[40,68]],
-    apparatus: 'M15 40 L32 80 H50 M41 87 L108 32', root: 'hip', phases: ['Press', 'Control back'], tempo: [1.05, 1.5], prop: 'sled', trail: FOOT },
-  'bodyweight-hip-hinge': { start: standing, finish: hinge, phases: ['Hips back', 'Stand tall'], tempo: [1.5, 1.05], trail: HAND },
-  'dumbbell-romanian-deadlift': { start: standing, finish: hinge, phases: ['Hips back', 'Stand tall'], tempo: [1.5, 1.05], prop: 'dumbbell', trail: HAND },
-  'dumbbell-bench-press': { start: [[23,66],[35,65],[65,66],[82,67],[84,90],[46,75],[47,56]], finish: [[23,66],[35,65],[65,66],[82,67],[84,90],[36,47],[36,29]],
-    apparatus: bench, root: 'hip', phases: ['Press up', 'Lower slowly'], tempo: [1.05, 1.5], prop: 'dumbbell', trail: HAND },
-  'supported-dumbbell-row': { start: [[33,40],[43,49],[75,50],[83,64],[91,89],[45,65],[47,79]], finish: [[33,40],[43,49],[75,50],[83,64],[91,89],[62,46],[60,60]],
-    apparatus: 'M20 67 H66 M25 67 V90 M58 67 V90', phases: ['Elbow to hip', 'Lower'], tempo: [1, 1.4], prop: 'dumbbell', trail: HAND },
-  'dead-bug': { start: [[24,84],[36,80],[69,80],[70,59],[91,59],[37,62],[37,45]], finish: [[24,84],[36,80],[69,80],[88,73],[106,72],[21,68],[10,56]],
-    root: 'hip', phases: ['Reach away', 'Back to center'], tempo: [1.4, 1.1], alternate: true },
-  'forearm-plank': { start: plankPose, finish: plankPose, root: 'foot', phases: ['Hold', 'Breathe'], hold: 'breathe' },
-  'glute-bridge': { start: supine, finish: [[22,81],[34,80],[65,58],[87,48],[98,86],[45,85],[58,85]], phases: ['Lift hips', 'Lower'], tempo: [1, 1.4], trail: HIP },
-  'dumbbell-shoulder-press': { start: [[64,27],[62,40],[63,63],[62,77],[62,91],[77,45],[78,32]], finish: [[64,27],[62,40],[63,63],[62,77],[62,91],[67,24],[68,8]],
-    phases: ['Press up', 'Lower'], tempo: [1.05, 1.45], prop: 'dumbbell', trail: HAND },
-  'lat-pulldown': { start: [[58,40],[59,51],[60,72],[79,72],[79,91],[58,33],[58,16]], finish: [[58,40],[59,51],[60,72],[79,72],[79,91],[43,58],[54,46]],
-    apparatus: 'M33 14 V8 H95 V89 M44 79 H72 M52 79 V91', root: 'hip', phases: ['Pull to chest', 'Release'], tempo: [1.05, 1.5], prop: 'bar', trail: HAND },
-  'reverse-crunch': { start: [[22,83],[35,81],[66,81],[74,57],[91,58],[44,86],[56,86]], finish: [[22,83],[35,81],[61,71],[54,51],[73,49],[44,86],[56,86]],
-    root: 'hip', phases: ['Curl knees in', 'Lower'], tempo: [1.05, 1.45], trail: KNEE },
-  'side-plank': { start: [[25,59],[35,69],[64,76],[80,81],[103,86],[37,87],[49,87]], finish: [[28,42],[37,53],[64,64],[80,75],[103,86],[37,87],[49,87]],
-    phases: ['Lift', 'Hold'], hold: 'lift', tempo: [1.3, 1.1] },
-  'incline-push-up': { start: [[29,28],[39,40],[62,58],[79,70],[104,88],[40,56],[40,72]], finish: [[20,46],[32,51],[62,63],[79,72],[104,88],[49,57],[40,72]],
-    apparatus: 'M18 75 H52 M24 75 V91 M47 75 V91', phases: ['Lower', 'Push away'], tempo: [1.45, 1.05], trail: SHOULDER },
-  'wall-push-up': { start: [[57,25],[55,38],[67,58],[79,73],[88,90],[41,38],[25,38]], finish: [[38,29],[39,40],[58,61],[73,73],[88,90],[39,51],[25,38]],
-    apparatus: 'M23 10 V91', phases: ['Lean in', 'Push away'], tempo: [1.4, 1.05], trail: SHOULDER },
-  'prone-w-raise': { start: [[25,78],[38,81],[70,82],[90,83],[110,84],[46,86],[37,88]], finish: [[25,75],[38,79],[70,82],[90,83],[110,84],[45,67],[33,62]],
-    root: 'hip', phases: ['Lift arms', 'Lower'], tempo: [1.1, 1.4], trail: HAND },
-  'heel-slide': { start: supine, finish: [[22,81],[33,81],[66,81],[86,79],[108,85],[45,85],[58,85]], root: 'hip', phases: ['Slide out', 'Draw back'], tempo: [1.3, 1.3], trail: FOOT },
-  'bird-dog': { start: tabletop, finish: [[29,44],[43,53],[76,55],[93,54],[111,53],[28,49],[14,47]], root: 'hip', phases: ['Reach long', 'Return'], tempo: [1.4, 1.1], alternate: true },
-  'knee-plank': { start: kneePlank, finish: kneePlank, root: 'foot', phases: ['Hold', 'Breathe'], hold: 'breathe' },
-  'bent-knee-side-plank': { start: [[26,57],[35,68],[62,77],[78,86],[93,77],[36,87],[48,87]], finish: [[28,44],[37,55],[60,65],[78,86],[93,77],[36,87],[48,87]],
-    phases: ['Lift', 'Hold'], hold: 'lift', tempo: [1.3, 1.1] },
-};
-
-/* ---------- Kinematics ---------- */
-const footTree: [number, number][] = [[FOOT,KNEE],[KNEE,HIP],[HIP,SHOULDER],[SHOULDER,HEAD],[SHOULDER,ELBOW],[ELBOW,HAND]];
-const hipTree: [number, number][] = [[HIP,KNEE],[KNEE,FOOT],[HIP,SHOULDER],[SHOULDER,HEAD],[SHOULDER,ELBOW],[ELBOW,HAND]];
-const turn = (a: number, b: number, t: number) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * t; };
-
-export function blendPose(a: Pose, b: Pose, t: number, root: 'foot' | 'hip' = 'foot'): Pose {
-  const tree = root === 'foot' ? footTree : hipTree;
-  const r = root === 'foot' ? FOOT : HIP;
-  const out: Point[] = [];
-  out[r] = [a[r][0] + (b[r][0] - a[r][0]) * t, a[r][1] + (b[r][1] - a[r][1]) * t];
-  for (const [p, c] of tree) {
-    const ax = a[c][0] - a[p][0], ay = a[c][1] - a[p][1], bx = b[c][0] - b[p][0], by = b[c][1] - b[p][1];
-    const angle = turn(Math.atan2(ay, ax), Math.atan2(by, bx), t);
-    const length = Math.hypot(ax, ay) + (Math.hypot(bx, by) - Math.hypot(ax, ay)) * t;
-    out[c] = [out[p][0] + Math.cos(angle) * length, out[p][1] + Math.sin(angle) * length];
-  }
-  return out as Pose;
-}
+type Joint = 'hip' | 'grip' | 'ankle' | 'knee' | 'shoulder';
+export type { Demo };
+export { blendPose };
 
 const ease = (t: number) => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
 /** Position in the rep at `seconds`: t is 0 at the start pose and 1 at the finish pose. */
-export function repState(demo: Demo, seconds: number) {
+export function repState(demo: Pick<Demo, 'hold' | 'tempo'>, seconds: number) {
   if (demo.hold === 'breathe') return { t: 0, phase: 0, rep: Math.floor(seconds), breath: Math.sin(seconds * Math.PI * 2 / 3.6) };
   const [go, back] = demo.tempo ?? [1.2, 1.2];
   const pauseA = demo.hold === 'lift' ? .5 : .35, pauseB = demo.hold === 'lift' ? 2.4 : .3;
@@ -111,59 +29,68 @@ export function repState(demo: Demo, seconds: number) {
   return { t: 1 - ease(x / back), phase: 1, rep, breath: 0 };
 }
 
-/* ---------- Geometry ---------- */
-const fmt = (p: Point) => p[0].toFixed(1) + ' ' + p[1].toFixed(1);
-const line = (...pts: Point[]) => 'M' + pts.map(fmt).join(' L');
-type Shape = {
-  farLeg: string; farArm: string; torso: string; neck: string; nearLeg: string; nearArm: string;
-  head: Point; joints: Point[]; shadowX: number; prop: string | null; cable: string | null;
-};
-const FAR: Point = [-2.6, -1.8];
-const shift = (p: Point): Point => [p[0] + FAR[0], p[1] + FAR[1]];
+/** The pose at a point in the rep. Alternating moves switch sides on every other rep; holds breathe. */
+export function demoPose(demo: Demo, t: number, rep = 0, breath = 0): Skeleton {
+  let a = demo.start, b = demo.finish;
+  if (demo.alternate && rep % 2 === 1) { a = mirrorLimbs(a); b = mirrorLimbs(b); }
+  const pose = blendPose(a, b, t);
+  return solvePose(breath ? { ...pose, trunk: pose.trunk - breath * .8, head: (pose.head ?? pose.trunk) - breath * .8 } : pose);
+}
 
-function shape(demo: Demo, t: number, breath = 0): Shape {
-  const root = demo.root ?? 'foot';
-  const near = blendPose(demo.start, demo.finish, t, root);
-  if (breath) for (const i of [HEAD, SHOULDER, HIP]) near[i] = [near[i][0], near[i][1] - breath * .7];
-  const far = demo.alternate ? blendPose(demo.start, demo.finish, 1 - t, root) : near;
-  const farLegPts = demo.alternate ? [near[HIP], far[KNEE], far[FOOT]] : [near[HIP], near[KNEE], near[FOOT]].map(shift);
-  const farArmPts = demo.alternate ? [near[SHOULDER], far[ELBOW], far[HAND]] : [near[SHOULDER], near[ELBOW], near[HAND]].map(shift);
-  const foot = near[FOOT], knee = near[KNEE];
-  const toe: Point = [foot[0] + (foot[0] >= knee[0] ? 5 : -5) * (Math.abs(foot[1] - knee[1]) > 8 ? 1 : .2), foot[1] + (Math.abs(foot[1] - knee[1]) > 8 ? 0 : 4)];
-  let prop: string | null = null, cable: string | null = null;
-  const hand = near[HAND], elbow = near[ELBOW];
-  const forearm = Math.atan2(hand[1] - elbow[1], hand[0] - elbow[0]) * 180 / Math.PI;
-  if (demo.prop === 'dumbbell') prop = `translate(${fmt(hand)}) rotate(${(forearm + 90).toFixed(1)})`;
-  if (demo.prop === 'goblet') prop = `translate(${fmt(hand)}) rotate(0)`;
-  if (demo.prop === 'bar') { prop = `translate(${fmt(hand)}) rotate(0)`; cable = `M${hand[0].toFixed(1)} ${hand[1].toFixed(1)} L${hand[0].toFixed(1)} 9`; }
-  if (demo.prop === 'sled') {
-    const shin = Math.atan2(foot[1] - knee[1], foot[0] - knee[0]) * 180 / Math.PI;
-    prop = `translate(${fmt(foot)}) rotate(${(shin + 90).toFixed(1)})`;
-  }
+/* ---------- Geometry ---------- */
+const fmt = (p: Point) => p[0].toFixed(2) + ' ' + p[1].toFixed(2);
+const line = (...pts: Point[]) => 'M' + pts.map(fmt).join(' L');
+const shift = (p: Point, d: Point): Point => [p[0] + d[0], p[1] + d[1]];
+const angle = (a: Point, b: Point) => Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+const sameLimb = (a: unknown, b: unknown) => a === undefined || JSON.stringify(a) === JSON.stringify(b);
+
+type Parts = Record<'farThigh' | 'farShin' | 'farFoot' | 'farUpper' | 'farFore' | 'thigh' | 'shin' | 'foot' | 'torso' | 'neck' | 'upper' | 'fore', string>
+  & { head: Point; hand: Point; farHand: Point; joints: Point[]; shadowX: number; prop: string | null; farProp: string | null; cable: string | null };
+
+function parts(demo: Demo, s: Skeleton): Parts {
+  // A far limb that mirrors the near one sits a little behind it, so both read without overlapping.
+  const legDepth: Point = sameLimb(demo.start.farLeg, demo.start.leg) && sameLimb(demo.finish.farLeg, demo.finish.leg) ? [-2.4, 0] : [0, 0];
+  const armDepth: Point = sameLimb(demo.start.farArm, demo.start.arm) && sameLimb(demo.finish.farArm, demo.finish.arm) ? [-2.2, -1] : [0, 0];
+  const n = s.near, f = s.far;
+  const fl = (p: Point) => shift(p, legDepth), fa = (p: Point) => shift(p, armDepth);
+  const foot = (j: typeof n, m: (p: Point) => Point) => line(m(j.ankle), m(j.heel), m(j.toe)) + ' Z';
+  const towardHead = shift(s.shoulder, [(s.head[0] - s.shoulder[0]) * .45, (s.head[1] - s.shoulder[1]) * .45]);
+  let prop: string | null = null, farProp: string | null = null, cable: string | null = null;
+  if (demo.prop === 'dumbbell') { prop = `translate(${fmt(n.grip)})`; if (demo.pair) farProp = `translate(${fmt(fa(f.grip))})`; }
+  if (demo.prop === 'goblet') prop = `translate(${fmt(n.grip)})`;
+  if (demo.prop === 'bar') { prop = `translate(${fmt(n.grip)})`; cable = line(n.grip, [n.grip[0], 6]); }
+  if (demo.prop === 'sled') prop = `translate(${fmt([(n.heel[0] + n.toe[0]) / 2, (n.heel[1] + n.toe[1]) / 2])}) rotate(${angle(n.heel, n.toe).toFixed(1)})`;
   return {
-    farLeg: line(...farLegPts), farArm: line(...farArmPts),
-    torso: line(near[HIP], near[SHOULDER]), neck: line(near[SHOULDER], near[HEAD]),
-    nearLeg: line(near[HIP], near[KNEE], near[FOOT], toe), nearArm: line(near[SHOULDER], near[ELBOW], near[HAND]),
-    head: near[HEAD], joints: [near[HIP], near[KNEE], near[ELBOW]], shadowX: (near[HIP][0] + near[FOOT][0]) / 2, prop, cable,
+    farThigh: line(fl(s.hip), fl(f.knee)), farShin: line(fl(f.knee), fl(f.ankle)), farFoot: foot(f, fl),
+    farUpper: line(fa(s.shoulder), fa(f.elbow)), farFore: line(fa(f.elbow), fa(f.wrist), fa(f.grip)),
+    thigh: line(s.hip, n.knee), shin: line(n.knee, n.ankle), foot: foot(n, p => p),
+    torso: line(s.hip, s.shoulder), neck: line(s.shoulder, towardHead),
+    upper: line(s.shoulder, n.elbow), fore: line(n.elbow, n.wrist, n.grip),
+    head: s.head, hand: n.grip, farHand: fa(f.grip), joints: [s.hip, n.knee, n.elbow],
+    shadowX: (s.hip[0] * 2 + s.shoulder[0] + n.ankle[0]) / 4, prop, farProp, cable,
   };
 }
 
+const jointOf = (s: Skeleton, joint: Joint): Point => joint === 'hip' ? s.hip : joint === 'shoulder' ? s.shoulder : s.near[joint];
 function trailPath(demo: Demo) {
-  if (demo.trail == null || demo.hold) return null;
+  if (!demo.trail || demo.hold || demo.alternate) return null;
   const pts: Point[] = [];
-  for (let i = 0; i <= 24; i++) pts.push(blendPose(demo.start, demo.finish, i / 24, demo.root)[demo.trail]);
+  for (let i = 0; i <= 24; i++) pts.push(jointOf(demoPose(demo, i / 24), demo.trail));
   return line(...pts);
 }
 
 function PropGlyph({ kind }: { kind: Prop }) {
-  if (kind === 'dumbbell') return <g><rect x="-5.2" y="-1" width="10.4" height="2" rx="1"/><rect x="-7" y="-3.4" width="3" height="6.8" rx="1.2"/><rect x="4" y="-3.4" width="3" height="6.8" rx="1.2"/></g>;
-  if (kind === 'goblet') return <g><rect x="-1" y="-6" width="2" height="12" rx="1"/><rect x="-3.6" y="-8" width="7.2" height="3" rx="1.2"/><rect x="-3.6" y="5" width="7.2" height="3" rx="1.2"/></g>;
-  if (kind === 'bar') return <rect x="-15" y="-1.2" width="30" height="2.4" rx="1.2"/>;
-  return <rect x="-10" y="-1.6" width="20" height="3.2" rx="1.4"/>;
+  // Seen from the side, a dumbbell or bar points into the screen, so it shows as its round end.
+  if (kind === 'dumbbell') return <g><circle r="3.6"/><circle r="1.3" className="mv-fig-prop__hub"/></g>;
+  if (kind === 'bar') return <g><circle r="1.9"/></g>;
+  if (kind === 'goblet') return <g><rect x="-.9" y="-4" width="1.8" height="8" rx=".9"/><rect x="-3" y="-6.4" width="6" height="2.8" rx="1.1"/><rect x="-3" y="3.6" width="6" height="2.8" rx="1.1"/></g>;
+  return <rect x="-12" y=".8" width="24" height="3" rx="1.2"/>;
 }
 
 /* ---------- Rendering ---------- */
-function Figure({ demo, t = 0, live = false, paused = false, compact = false, onTick }: {
+const limbParts = ['farThigh', 'farShin', 'farFoot', 'farUpper', 'farFore', 'thigh', 'shin', 'foot', 'torso', 'neck', 'upper', 'fore'] as const;
+
+export function Figure({ demo, t = 0, live = false, paused = false, compact = false, onTick }: {
   demo: Demo; t?: number; live?: boolean; paused?: boolean; compact?: boolean;
   onTick?: (state: ReturnType<typeof repState>) => void;
 }) {
@@ -171,7 +98,7 @@ function Figure({ demo, t = 0, live = false, paused = false, compact = false, on
   const svg = useRef<SVGSVGElement>(null);
   const tick = useRef(onTick);
   tick.current = onTick;
-  const first = shape(demo, t);
+  const first = parts(demo, demoPose(demo, t));
   const trail = compact ? null : trailPath(demo);
 
   useEffect(() => {
@@ -180,26 +107,25 @@ function Figure({ demo, t = 0, live = false, paused = false, compact = false, on
     let frame = 0, visible = true, last = -1;
     const started = performance.now();
     const q = <T extends Element>(part: string) => node.querySelector<T>(`[data-part="${part}"]`);
-    const parts = {
-      farLeg: q<SVGPathElement>('farLeg'), farArm: q<SVGPathElement>('farArm'), torso: q<SVGPathElement>('torso'), neck: q<SVGPathElement>('neck'),
-      nearLeg: q<SVGPathElement>('nearLeg'), nearArm: q<SVGPathElement>('nearArm'), head: q<SVGCircleElement>('head'), shadow: q<SVGEllipseElement>('shadow'),
-      prop: q<SVGGElement>('prop'), cable: q<SVGPathElement>('cable'), joints: [0, 1, 2].map(i => q<SVGCircleElement>('joint' + i)),
-    };
+    const paths = limbParts.map(name => [name, q<SVGPathElement>(name)] as const);
+    const head = q<SVGCircleElement>('head'), hand = q<SVGCircleElement>('hand'), farHand = q<SVGCircleElement>('farHand'), shadow = q<SVGEllipseElement>('shadow');
+    const prop = q<SVGGElement>('prop'), farProp = q<SVGGElement>('farProp'), cable = q<SVGPathElement>('cable');
+    const joints = [0, 1, 2].map(i => q<SVGCircleElement>('joint' + i));
+    const place = (el: SVGCircleElement | null, p: Point) => { el?.setAttribute('cx', p[0].toFixed(2)); el?.setAttribute('cy', p[1].toFixed(2)); };
     const paint = (now: number) => {
       frame = requestAnimationFrame(paint);
       if (!visible || document.hidden) return;
       if (compact && now - last < 33) return; // thumbnails at ~30 fps
       last = now;
       const state = repState(demo, (now - started) / 1000);
-      const s = shape(demo, state.t, state.breath);
-      parts.farLeg?.setAttribute('d', s.farLeg); parts.farArm?.setAttribute('d', s.farArm);
-      parts.torso?.setAttribute('d', s.torso); parts.neck?.setAttribute('d', s.neck);
-      parts.nearLeg?.setAttribute('d', s.nearLeg); parts.nearArm?.setAttribute('d', s.nearArm);
-      parts.head?.setAttribute('cx', s.head[0].toFixed(1)); parts.head?.setAttribute('cy', s.head[1].toFixed(1));
-      parts.shadow?.setAttribute('cx', s.shadowX.toFixed(1));
-      s.joints.forEach((j, i) => { parts.joints[i]?.setAttribute('cx', j[0].toFixed(1)); parts.joints[i]?.setAttribute('cy', j[1].toFixed(1)); });
-      if (s.prop) parts.prop?.setAttribute('transform', s.prop);
-      if (s.cable) parts.cable?.setAttribute('d', s.cable);
+      const p = parts(demo, demoPose(demo, state.t, state.rep, state.breath));
+      for (const [name, el] of paths) el?.setAttribute('d', p[name]);
+      place(head, p.head); place(hand, p.hand); place(farHand, p.farHand);
+      shadow?.setAttribute('cx', p.shadowX.toFixed(2));
+      p.joints.forEach((j, i) => place(joints[i], j));
+      if (p.prop) prop?.setAttribute('transform', p.prop);
+      if (p.farProp) farProp?.setAttribute('transform', p.farProp);
+      if (p.cable) cable?.setAttribute('d', p.cable);
       tick.current?.(state);
     };
     const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(([e]) => { visible = e.isIntersecting; }) : null;
@@ -209,30 +135,40 @@ function Figure({ demo, t = 0, live = false, paused = false, compact = false, on
   }, [demo, live, paused, compact]);
 
   const P = { stopColor: 'hsl(var(--primary))' }, A = { stopColor: 'hsl(var(--accent))' };
+  const stroke = `url(#${gid})`;
   return <svg ref={svg} viewBox="0 0 128 100" aria-hidden="true" className="mv-figure" fill="none" strokeLinecap="round" strokeLinejoin="round">
     <defs>
       {/* User-space units: a perfectly flat limb has a zero-height box, which would hide a bounding-box gradient. */}
       <linearGradient id={gid} gradientUnits="userSpaceOnUse" x1="10" y1="10" x2="118" y2="95"><stop offset="0" style={P}/><stop offset="1" style={A}/></linearGradient>
       <radialGradient id={gid + 's'}><stop offset="0" style={{ stopColor: 'hsl(var(--foreground))', stopOpacity: .28 }}/><stop offset="1" style={{ stopColor: 'hsl(var(--foreground))', stopOpacity: 0 }}/></radialGradient>
     </defs>
-    <path className="mv-fig-floor" d={floor}/>
-    <ellipse data-part="shadow" cx={first.shadowX} cy="92.5" rx={compact ? 20 : 24} ry="2.6" fill={`url(#${gid}s)`}/>
+    <path className="mv-fig-floor" d={'M4 ' + FLOOR + ' H124'}/>
+    <ellipse data-part="shadow" cx={first.shadowX} cy={FLOOR + 1.5} rx={compact ? 20 : 26} ry="2.6" fill={`url(#${gid}s)`}/>
     {demo.apparatus && <path className="mv-fig-gear" d={demo.apparatus}/>}
-    {trail && <path className="mv-fig-trail" d={trail} stroke={`url(#${gid})`}/>}
+    {trail && <path className="mv-fig-trail" d={trail} stroke={stroke}/>}
     {first.cable && <path data-part="cable" className="mv-fig-cable" d={first.cable}/>}
-    <g className="mv-fig-far" stroke={`url(#${gid})`}>
-      <path data-part="farLeg" d={first.farLeg} strokeWidth="5.5"/>
-      <path data-part="farArm" d={first.farArm} strokeWidth="4.6"/>
+    <g className="mv-fig-far" stroke={stroke}>
+      <path data-part="farThigh" d={first.farThigh} strokeWidth="6.2"/>
+      <path data-part="farShin" d={first.farShin} strokeWidth="4.8"/>
+      <path data-part="farFoot" d={first.farFoot} strokeWidth="2.2" fill={stroke}/>
+      <path data-part="farUpper" d={first.farUpper} strokeWidth="4.6"/>
+      <path data-part="farFore" d={first.farFore} strokeWidth="3.6"/>
+      <circle data-part="farHand" cx={first.farHand[0]} cy={first.farHand[1]} r="1.9" fill={stroke} stroke="none"/>
     </g>
-    <g stroke={`url(#${gid})`} className="mv-fig-body">
-      <path data-part="nearLeg" d={first.nearLeg} strokeWidth="6.4"/>
-      <path data-part="torso" d={first.torso} strokeWidth="9.5"/>
-      <path data-part="neck" d={first.neck} strokeWidth="4.5"/>
-      <path data-part="nearArm" d={first.nearArm} strokeWidth="5.4"/>
+    {first.farProp && demo.prop && <g data-part="farProp" className="mv-fig-prop mv-fig-prop--far" transform={first.farProp}><PropGlyph kind={demo.prop}/></g>}
+    <g stroke={stroke} className="mv-fig-body">
+      <path data-part="thigh" d={first.thigh} strokeWidth="6.8"/>
+      <path data-part="shin" d={first.shin} strokeWidth="5.2"/>
+      <path data-part="foot" d={first.foot} strokeWidth="2.4" fill={stroke}/>
+      <path data-part="torso" d={first.torso} strokeWidth="10"/>
+      <path data-part="neck" d={first.neck} strokeWidth="4.4"/>
+      <path data-part="upper" d={first.upper} strokeWidth="5"/>
+      <path data-part="fore" d={first.fore} strokeWidth="4"/>
+      <circle data-part="hand" cx={first.hand[0]} cy={first.hand[1]} r="2.1" fill={stroke} stroke="none"/>
     </g>
     {first.prop && demo.prop && <g data-part="prop" className="mv-fig-prop" transform={first.prop}><PropGlyph kind={demo.prop}/></g>}
-    {first.joints.map((j, i) => <circle key={i} data-part={'joint' + i} className="mv-fig-joint" cx={j[0]} cy={j[1]} r={i === 0 ? 2.4 : 1.9}/>)}
-    <circle data-part="head" className="mv-fig-head" cx={first.head[0]} cy={first.head[1]} r="6.8"/>
+    {first.joints.map((j, i) => <circle key={i} data-part={'joint' + i} className="mv-fig-joint" cx={j[0]} cy={j[1]} r={i === 0 ? 2.2 : 1.6}/>)}
+    <circle data-part="head" className="mv-fig-head" cx={first.head[0]} cy={first.head[1]} r={bone.headRadius}/>
   </svg>;
 }
 
