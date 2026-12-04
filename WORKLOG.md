@@ -1,3 +1,20 @@
+## December 3, 2026 - Local (not published): live signed-in check, caption translation fix, plain coach replies
+
+Live check of 10870c68 (owner signed in on desktop Chrome)
+- Home and Explore load with no "Unable to load". After a reload, server calls finish by 1.2 s and the main content paints at 2.9 s. The first open right after sign-in took 5-12 s ("Loading your profile…", the app reloads once).
+- Comments opened 1.3 s after tapping. Profiles show the name and photo at once, with counts at 0.7 s.
+- Coach: the workout card in 8 s and the recipe card in 9.5 s, both rendering correctly. The web lookup answered in ~12 s with a doi.org source. The workout was bodyweight only because the saved gym ("The Rec at The Lakefront") has no confirmed equipment; the owner can add it under My plan → Add equipment.
+- Bug: Russian captions on Home were not translated. `translateCaptions` (Gemini flash-lite) returned the language with an empty translation, and both the server cache (`caption_translations`) and the device cache saved that, so it never retried.
+- Bug: web-search replies showed raw `**bold**` and inline `([doi.org](…))` links.
+
+Fixes
+- Server and client now keep only real translations or "already in your language". "Foreign but empty" is retried and old saved ones are ignored. Translation uses Gemini flash, and the prompt asks for a full translation even for one or two words, with "skip" for names, emojis and tags.
+- `plainReply` strips citation links and markdown from coach replies (sources stay listed below).
+- Checks: lint, functions build, app build, full tests (5662 passed). New tests in `captionTranslation.test.ts` and `coachAgent.test.ts`.
+
+On publish
+- Deploy `functions:translateCaptions,functions:gymBroCoach`. Client change in `src/lib/captionTranslation.ts`.
+
 ## December 3, 2026 - Published 10870c68: Explore fix, translated comments, instant profiles, GymBro agent, warm readers
 
 Publish

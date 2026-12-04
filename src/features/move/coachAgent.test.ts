@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { avoidTerms, cleanCoachRecipe, cleanCoachWorkout, wantsWebSearch, workoutGuide } from '../../../functions/src/_shared/coachAgent';
+import { avoidTerms, cleanCoachRecipe, cleanCoachWorkout, plainReply, wantsWebSearch, workoutGuide } from '../../../functions/src/_shared/coachAgent';
 import { normalizeRewardPlan } from '../../../functions/src/_shared/moveRewardPlan';
 import { coachPlan, createSession } from './moveWorkout';
 
@@ -54,5 +54,9 @@ describe('GymBro coach recipes', () => {
   it('searches the web only for questions that need fresh facts', () => {
     expect(wantsWebSearch('Can you look up the best protein powder brands?')).toBe(true);
     expect(wantsWebSearch('Build me a 30 minute workout')).toBe(false);
+  });
+  it('turns a web-search answer into plain chat text', () => {
+    expect(plainReply('Aim for **10–20 hard sets** per week. ([doi.org](https://doi.org/10.1249/x?utm_source=openai))\n\nSee [this review](https://example.org/a).'))
+      .toBe('Aim for 10–20 hard sets per week.\n\nSee this review.');
   });
 });

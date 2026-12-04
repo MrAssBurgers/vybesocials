@@ -28,11 +28,14 @@ export function captionNeedsTranslation(text: string): boolean {
 const memory = new Map<string, CaptionTranslation>();
 let loaded = false;
 const cacheKey = (target: string, text: string) => `${target}\u0000${text}`;
+/** A usable answer: a translation, or confirmation the caption is already in `target`. Anything else is retried. */
+const usable = (target: string, value: CaptionTranslation | null | undefined): value is CaptionTranslation =>
+  !!value && (!!value.text || value.lang === target);
 function load() {
   if (loaded) return; loaded = true;
   try {
     const rows = JSON.parse(localStorage.getItem(STORE_KEY) || '[]') as Array<[string, CaptionTranslation]>;
-    for (const [key, value] of rows) memory.set(key, value);
+    for (const [key, value] of rows) if (usable(key.split('\u0000')[0], value)) memory.set(key, value);
   } catch { /* Corrupt or unavailable storage only costs a re-translate. */ }
 }
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -69,7 +72,7 @@ async function flush(target: string) {
       const value: CaptionTranslation | null = raw && raw.lang
         ? { lang: raw.lang, text: typeof raw.text === 'string' && raw.text.trim() ? filterBlockedContent(raw.text) : null }
         : null;
-      if (value) { memory.set(cacheKey(target, text), value); save(); }
+      if (usable(target, value)) { memory.set(cacheKey(target, text), value); save(); }
       for (const waiter of queue.waiters) if (waiter.text === text) waiter.resolve(value);
     });
   }

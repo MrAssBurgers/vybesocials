@@ -36,4 +36,14 @@ describe('caption auto-translate', () => {
     expect(parseTranslations('```json\n{"items":[{"i":1,"lang":"fr","text":"hi"},{"i":7,"lang":"de","text":"no"}]}\n```', ['a', 'salut'], 'en'))
       .toEqual([{ lang: null, text: null }, { lang: 'fr', text: 'hi' }]);
   });
+  it('retries a foreign caption that came back without a translation, and ignores ones saved that way', async () => {
+    invoke.mockResolvedValueOnce({ data: { target: 'en', results: [{ lang: 'ru', text: null }] }, error: null });
+    await expect(translateCaption('Красиво?', 'en')).resolves.toEqual({ lang: 'ru', text: null });
+    invoke.mockResolvedValueOnce({ data: { target: 'en', results: [{ lang: 'ru', text: 'Beautiful?' }] }, error: null });
+    await expect(translateCaption('Красиво?', 'en')).resolves.toEqual({ lang: 'ru', text: 'Beautiful?' });
+    expect(invoke).toHaveBeenCalledTimes(2);
+  });
+  it('server treats "nothing to translate" as cacheable', () => {
+    expect(acceptTranslation('@jarvis_dev', 'en', { lang: 'ru', skip: true })).toEqual({ lang: 'en', text: null });
+  });
 });

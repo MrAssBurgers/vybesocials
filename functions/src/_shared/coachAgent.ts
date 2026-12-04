@@ -100,3 +100,15 @@ export function cleanCoachRecipe(raw: unknown, avoid: string[]): { recipe: Coach
 export function wantsWebSearch(message: string) {
   return /\b(search|look\s*(?:it\s*|this\s*|that\s*)?up|find|online|google|internet|web|latest|current|newest|recent|study|studies|research|evidence|science|scientific|price|prices|cost|cheap|brand|product|store|stores|near me|hours|review|reviews|best|versus|vs\.?|compare|my gym)\b/i.test(message);
 }
+
+/** Chat bubbles show plain text: drop inline citation links and markdown emphasis (sources are listed separately). */
+export function plainReply(text: string) {
+  return text
+    .replace(/\s*\(\s*\[[^\]]*\]\(\s*https?:[^)]*\)\s*\)/g, '')
+    .replace(/\[([^\]]+)\]\(\s*https?:[^)]*\)/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, '$1$2')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/[ \t]+\n/g, '\n')
+    .trim();
+}

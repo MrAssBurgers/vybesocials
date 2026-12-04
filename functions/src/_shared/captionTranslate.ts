@@ -17,7 +17,9 @@ export function captionCacheId(target: string, text: string) {
 
 /** Accept a model answer only when it reads like a translation of that caption. */
 export function acceptTranslation(original: string, target: string, item: unknown): Translation {
-  const row = (item ?? {}) as { lang?: unknown; text?: unknown };
+  const row = (item ?? {}) as { lang?: unknown; text?: unknown; skip?: unknown };
+  // Nothing to translate (names, emojis, tags): answer like "already in your language" so it is cached.
+  if (row.skip === true) return { lang: target, text: null };
   const lang = typeof row.lang === 'string' && /^[a-z]{2,3}$/i.test(row.lang.trim()) ? row.lang.trim().toLowerCase() : null;
   if (lang === target) return { lang, text: null };
   const text = typeof row.text === 'string' ? row.text.trim() : '';
