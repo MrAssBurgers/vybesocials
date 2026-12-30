@@ -5,7 +5,7 @@
 import { onCall, onRequest, HttpsError } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { db, requireAuth, requireAdmin, auth, rateLimit, enforceRateLimit } from './_shared/admin.js';
-import crypto from 'node:crypto';
+import { emailCategory, escapeEmailHtml, isSuppressed, isValidUnsubscribeToken, withMarketingFooter, type EmailCategory } from './_shared/emailCompliance.js';
 
 const RESEND_URL = 'https://api.resend.com/emails';
 
@@ -27,13 +27,13 @@ async function sendViaResend(payload: {
   from?: string;
   reply_to?: string;
   headers?: Record<string, string>;
-}) {
+}, category: EmailCategory = 'transactional') {
   // Suppression check
   const recipients = Array.isArray(payload.to) ? payload.to : [payload.to];
   const suppressed = await Promise.all(
     recipients.map((e) => db.collection('suppressed_emails').doc(e.toLowerCase()).get()),
   );
-  const filtered = recipients.filter((_, i) => !suppressed[i].exists);
+  const filtered = recipients.filter((_, i) => !suppressed[i].exists || !isSuppressed(suppressed[i].data()?.reason, category));
   if (!filtered.length) return { ok: true, skipped: 'all_suppressed' };
 
   const res = await fetch(RESEND_URL, {
@@ -54,11 +54,19 @@ async function sendViaResend(payload: {
   return { ok: true, id: data.id };
 }
 
-function unsubLink(email: string): string {
-  const secret = process.env.UNSUBSCRIBE_SECRET || 'change-me';
-  const token = crypto.createHmac('sha256', secret).update(email.toLowerCase()).digest('hex').slice(0, 32);
-  const base = process.env.PUBLIC_SITE_URL || 'https://vybehub.app';
-  return `${base}/api/email-unsubscribe?e=${encodeURIComponent(email)}&t=${token}`;
+/** Marketing goes out one recipient at a time so each opt-out link is personal. */
+async function sendCategorized(to: string | string[], body: { subject: string; html: string; text: string }, category: EmailCategory) {
+  if (category === 'transactional') return sendViaResend({ to, ...body });
+  // Build every message first: missing configuration must refuse the whole send.
+  let messages;
+  try {
+    messages = (Array.isArray(to) ? to : [to]).map(recipient => ({ to: recipient, ...withMarketingFooter(body, recipient) }));
+  } catch (error) {
+    throw new HttpsError('failed-precondition', (error as Error).message);
+  }
+  let result: Awaited<ReturnType<typeof sendViaResend>> = { ok: true, skipped: 'all_suppressed' };
+  for (const message of messages) result = await sendViaResend(message, 'marketing');
+  return result;
 }
 
 const TEMPLATES: Record<string, (vars: Record<string, any>) => { subject: string; html: string; text: string }> = {
@@ -82,7 +90,7 @@ function renderTemplate(template: string, vars: Record<string, any>) {
 
 export const sendTransactionalEmail = onCall({ secrets: ['RESEND_API_KEY'] }, async (request) => {
   const uid = requireAuth(request);
-  const { to, template, vars, subject, html, text } = (request.data || {}) as any;
+  const { to, template, vars, subject, html, text, category } = (request.data || {}) as any;
   if (!to) throw new HttpsError('invalid-argument', 'to required');
 
   // Determine admin status (admins may send free-form to any recipient).
@@ -120,10 +128,7 @@ export const sendTransactionalEmail = onCall({ secrets: ['RESEND_API_KEY'] }, as
   // Per-caller rate limit to prevent abuse (20/hour).
   enforceRateLimit(await rateLimit(`email:${uid}`, isAdmin ? 500 : 20, 3600));
 
-  const recipient = Array.isArray(to) ? to[0] : to;
-  body.html += `<hr><p style="font-size:12px;color:#888">VYBE • <a href="${unsubLink(recipient)}">Unsubscribe</a></p>`;
-
-  const result = await sendViaResend({ to, ...body });
+  const result = await sendCategorized(to, body, emailCategory(template, isAdmin ? category : undefined));
   await db.collection('email_send_log').add({
     to, template: template || 'custom', status: 'sent', sent_at: new Date().toISOString(), provider_id: (result as any).id,
   });
@@ -225,16 +230,14 @@ export const handleEmailUnsubscribe = onRequest({ cors: true }, async (req, res)
     res.status(400).send('Invalid link');
     return;
   }
-  const secret = process.env.UNSUBSCRIBE_SECRET || 'change-me';
-  const expected = crypto.createHmac('sha256', secret).update(email.toLowerCase()).digest('hex').slice(0, 32);
-  if (token !== expected) {
+  if (!isValidUnsubscribeToken(email, token)) {
     res.status(403).send('Invalid token');
     return;
   }
   await db.collection('suppressed_emails').doc(email.toLowerCase()).set({
     email: email.toLowerCase(), reason: 'unsubscribed', created_at: new Date().toISOString(),
   });
-  res.status(200).send(`<html><body style="font-family:system-ui;padding:48px;text-align:center"><h1>Unsubscribed</h1><p>${email} will no longer receive marketing emails.</p></body></html>`);
+  res.status(200).send(`<html><body style="font-family:system-ui;padding:48px;text-align:center"><h1>Unsubscribed</h1><p>${escapeEmailHtml(email)} will no longer receive marketing emails.</p></body></html>`);
 });
 
 /** Token-based unsubscribe (Firestore email_unsubscribe_tokens). */
@@ -282,7 +285,7 @@ export const processEmailQueue = onSchedule({ schedule: 'every 5 minutes', secre
     const data = doc.data() as any;
     try {
       const tpl = renderTemplate(data.template || 'generic', data.vars || {});
-      await sendViaResend({ to: data.to, ...tpl });
+      await sendCategorized(data.to, tpl, emailCategory(data.template, data.category));
       await doc.ref.update({ status: 'sent', sent_at: new Date().toISOString() });
     } catch (err: any) {
       await doc.ref.update({

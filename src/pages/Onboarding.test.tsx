@@ -250,7 +250,7 @@ describe('account-bound onboarding persistence', () => {
   it('blocks an under-13 birthday', () => {
     show();
     fireEvent.click(screen.getByRole('button', { name: 'Set underage birthday' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('VYBE is for people 13 and older.');
+    expect(screen.getByRole('alert')).toHaveTextContent("You can't create a VYBE account right now.");
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
     expect(state.ensure).not.toHaveBeenCalled();

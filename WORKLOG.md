@@ -1,3 +1,20 @@
+## December 30, 2026 - Legal-exposure fixes from the owner's reel: signup age, fonts, replay, email, renewals, DMCA
+
+- Owner ask: apply the six fixes in an Instagram reel (adilet.fndr) and update the app for everyone.
+- Age: signup asks for a birthday first and checks it before email, Google or Apple signup sends anything (`src/lib/ageGate.ts`). Under 13 is refused; only a 24-hour "signup declined" flag is stored on the device, not the birthday, so changing the date does not get past it. Onboarding still asks anyone who arrives through Google/Apple login, now with the same wording and a link to delete the account. The old "find a parent to continue" copy is gone because under-13 accounts are not allowed. Birthdays are saved by local date (zones east of UTC were saved one day early) and dates like 31 February are refused.
+- Fonts: all 24 families are served from `public/fonts` (latin and latin-ext, licenses included). No page loads Google Fonts. Cyrillic, Greek and Vietnamese text in a custom theme font now uses the system font.
+- Session replay: removed from Sentry. It ran masked, on 25% of production errors.
+- Email (needs a Functions deploy): marketing and free-form email needs `UNSUBSCRIBE_SECRET` and `EMAIL_POSTAL_ADDRESS`, carries an opt-out link, address and one-click headers, and is refused if either is missing. The guessable default secret is gone. Opting out no longer stops password resets. Hosting now routes `/api/email-unsubscribe` to `handleEmailUnsubscribe`; before, that link opened the app instead.
+- Subscriptions: business plans show price, automatic renewal and how to cancel above the button. Stripe subscription checkout shows the same (needs a Functions deploy).
+- DMCA: Terms 2.1 adds the missing notice items and a counter-notice process. It does not claim a registered agent.
+- Checks: typecheck, Functions `tsc`, lint, build, boot and bundle checks, 5819 tests. Browser: under-13 signup sent no auth request, a retry with an adult date stayed blocked, an adult reached account creation, no Google font requests. Not checked signed in or on the phone.
+- Limits: the age check is in the client; Firestore rules do not enforce it. Design Critic: no channel available here, so the plan was not sent.
+
+Next three tasks
+1. Owner registers a DMCA agent at copyright.gov ($6), then adds the agent's name and address to the Terms.
+2. Owner sets `UNSUBSCRIBE_SECRET` and `EMAIL_POSTAL_ADDRESS`, then deploy `sendTransactionalEmail`, `sendAuthEmail`, `sendResetEmail`, `processEmailQueue`, `handleEmailUnsubscribe`, `connectV2Checkout`, `connectV2Subscription` and their aliases (diff against live first).
+3. Reconcile repo `firestore.rules` with live, then enforce the minimum age on the server.
+
 ## December 4, 2026 - Published 89a1a95b: figures, adaptive sets and rest, goal-shaped workouts, change-exercise picker, new recap, faster profile load
 
 - Owner said "Publish". Fast-forwarded `main` 274cedee..89a1a95b (8 commits: 904db1e3 profile loading, 8e4eb43a set-to-set weights, 2dd4a0c0 glow seam, 91ef5b79 goal-shaped workouts, dbb7ebf6 light-to-heavy sets, bf2e0e6c skeleton figures, f5cd3993 adaptive reps/rest and timer controls, 89a1a95b change-exercise picker and recap). No force-push.

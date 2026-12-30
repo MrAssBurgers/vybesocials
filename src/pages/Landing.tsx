@@ -51,6 +51,7 @@ import {
   isLikelyFirebaseOAuthReturnUrl,
   isOAuthRedirectInFlight,
 } from '@/lib/firebase/oauthRedirect';
+import { AGE_BLOCKED_MESSAGE, checkSignupAge } from '@/lib/ageGate';
 import { clearOAuthBusy, isOAuthBusy, signInWithOAuthPlatform } from '@/lib/nativeOAuth';
 import {
   clearDespiaOAuthPending,
@@ -134,6 +135,7 @@ export default function Landing({ onInviteNavigate, isInviteMode = false }: Land
     return hasHashTokens || isOAuthRedirectInFlight() || isLikelyFirebaseOAuthReturnUrl();
   });
   const [agreedToTerms, setAgreedToTerms] = useState(false);
+  const [birthday, setBirthday] = useState('');
   const [usernameError, setUsernameError] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
   const [showForgotPassword, setShowForgotPassword] = useState(false);
@@ -250,6 +252,7 @@ export default function Landing({ onInviteNavigate, isInviteMode = false }: Land
     setIsLogin((current) => !current);
     setFormData((current) => ({ ...current, password: '', username: '' }));
     setAgreedToTerms(false);
+    setBirthday('');
     setShowPassword(false);
   };
   /** Full-screen signing overlay while system sheet / Apple sheet is open. */
@@ -501,11 +504,20 @@ export default function Landing({ onInviteNavigate, isInviteMode = false }: Land
     agreedToTerms,
   );
 
+  /** Age comes first, before an email, name or Google/Apple account is collected. */
+  const passesSignupAge = useCallback(() => {
+    const result = checkSignupAge(birthday);
+    if (result === 'blocked') toast.error(AGE_BLOCKED_MESSAGE);
+    if (result === 'invalid') toast.error('Enter your birthday to continue.');
+    return result === 'ok';
+  }, [birthday]);
+
   const runOAuthSignIn = useCallback(async (provider: 'google' | 'apple') => {
     if (!isLogin && !agreedToTerms) {
       toast.error('Please agree to the Terms of Use and Privacy Policy to create an account.');
       return;
     }
+    if (!isLogin && !passesSignupAge()) return;
     // Stuck Google sheet (invalid address / Done) leaves overlay+pending true and
     // blocks Apple. Abandon prior pending when starting a different provider.
     const pendingProvider = getDespiaOAuthPendingProvider();
@@ -650,7 +662,7 @@ export default function Landing({ onInviteNavigate, isInviteMode = false }: Land
         clearOAuthBusy();
       }
     }
-  }, [navigate, profile, applyOAuthSession, loading, openLoginApprovalGate, appleCompactSheet, isLogin, agreedToTerms]);
+  }, [navigate, profile, applyOAuthSession, loading, openLoginApprovalGate, appleCompactSheet, isLogin, agreedToTerms, passesSignupAge]);
 
   // Firebase OAuth redirect — navigate as soon as session exists.
   useEffect(() => {
@@ -800,6 +812,7 @@ export default function Landing({ onInviteNavigate, isInviteMode = false }: Land
       toast.error('Please agree to the Terms of Use and Privacy Policy to create an account.');
       return;
     }
+    if (!isLogin && !passesSignupAge()) return;
     setLoading(true);
 
     // Helper function for navigation - uses callback in invite mode
@@ -1087,6 +1100,23 @@ export default function Landing({ onInviteNavigate, isInviteMode = false }: Land
               ) : (
               <>
               <form onSubmit={handleSubmit} className="space-y-2" aria-busy={loading}>
+                {!isLogin && (
+                  <div className="space-y-1 animate-in fade-in duration-200">
+                    <Label htmlFor="signup-birthday" className="text-[11px] font-medium text-muted-foreground">
+                      Birthday
+                    </Label>
+                    <Input
+                      id="signup-birthday"
+                      type="date"
+                      autoComplete="bday"
+                      disabled={loading}
+                      value={birthday}
+                      onChange={(e) => setBirthday(e.target.value)}
+                      className="h-9 bg-secondary/40 border-white/10 text-sm py-1"
+                      required
+                    />
+                  </div>
+                )}
                 {!isLogin && (
                   <div className="space-y-1 animate-in fade-in duration-200">
                     <Label htmlFor="username" className="text-[11px] font-medium text-muted-foreground">

@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
-import { Calendar, Shield, AlertTriangle } from 'lucide-react';
+import { Calendar, Shield } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { calculateAgeFromDateOfBirth } from '@/lib/adPrivacy';
 
 interface AgeSetupProps {
   value: Date | null;
@@ -12,49 +13,28 @@ interface AgeSetupProps {
 
 export function AgeSetup({ value, onChange, onAgeCalculated }: AgeSetupProps) {
   const { t } = useTranslation();
-  const [day, setDay] = useState('');
-  const [month, setMonth] = useState('');
-  const [year, setYear] = useState('');
+  const [day, setDay] = useState(() => value ? String(value.getDate()) : '');
+  const [month, setMonth] = useState(() => value ? String(value.getMonth() + 1) : '');
+  const [year, setYear] = useState(() => value ? String(value.getFullYear()) : '');
 
   // Calculate age from date
   const calculatedAge = useMemo(() => {
     if (!day || !month || !year || year.length !== 4) return null;
     
-    const birthDate = new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
-    const today = new Date();
-    let age = today.getFullYear() - birthDate.getFullYear();
-    const monthDiff = today.getMonth() - birthDate.getMonth();
-    
-    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
-      age--;
-    }
-    
-    return age;
+    // Null for dates that do not exist, such as 31 February.
+    return calculateAgeFromDateOfBirth(`${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`);
   }, [day, month, year]);
 
   // Update parent when date changes
   useEffect(() => {
-    if (day && month && year && year.length === 4) {
-      const date = new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
-      if (!isNaN(date.getTime())) {
-        onChange(date);
-        if (calculatedAge !== null) {
-          onAgeCalculated(calculatedAge);
-        }
-      }
+    if (calculatedAge === null || calculatedAge > 120) {
+      onChange(null);
+      return;
     }
+    onChange(new Date(parseInt(year), parseInt(month) - 1, parseInt(day)));
+    onAgeCalculated(calculatedAge);
   }, [day, month, year, calculatedAge, onChange, onAgeCalculated]);
 
-  // Initialize from value
-  useEffect(() => {
-    if (value) {
-      setDay(value.getDate().toString());
-      setMonth((value.getMonth() + 1).toString());
-      setYear(value.getFullYear().toString());
-    }
-  }, []);
-
-  const isUnder13 = calculatedAge !== null && calculatedAge < 13;
   const isUnder16 = calculatedAge !== null && calculatedAge >= 13 && calculatedAge < 16;
   const isUnder18 = calculatedAge !== null && calculatedAge >= 16 && calculatedAge < 18;
 
@@ -70,7 +50,7 @@ export function AgeSetup({ value, onChange, onAgeCalculated }: AgeSetupProps) {
         </motion.div>
         <h2 className="text-2xl font-bold gradient-text">When's your birthday?</h2>
         <p className="text-muted-foreground mt-2">
-          Age assurance for safer feeds: we use your birthday to apply age-appropriate filters and parental controls.
+          We use your birthday to apply age-appropriate settings.
         </p>
       </div>
 
@@ -143,24 +123,6 @@ export function AgeSetup({ value, onChange, onAgeCalculated }: AgeSetupProps) {
               <span className="text-2xl font-bold text-primary">{calculatedAge}</span>
               <span className="text-muted-foreground ml-2">years old</span>
             </div>
-
-            {isUnder13 && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className="p-4 rounded-xl bg-destructive/10 border border-destructive/30"
-              >
-                <div className="flex items-start gap-3">
-                  <AlertTriangle className="w-5 h-5 text-destructive flex-shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-semibold text-destructive">Parental Controls Required</p>
-                    <p className="text-sm text-muted-foreground mt-1">
-                      You're under 13 — parental controls are mandatory. Find a parent or guardian to continue setup and create a 4-digit PIN to manage your account.
-                    </p>
-                  </div>
-                </div>
-              </motion.div>
-            )}
 
             {isUnder16 && (
               <motion.div

@@ -117,6 +117,10 @@
     ],
     "rewrites": [
       {
+        "source": "/api/email-unsubscribe",
+        "function": { "functionId": "handleEmailUnsubscribe", "region": "us-central1" }
+      },
+      {
         "source": "/oauth-dismiss",
         "function": "oauthDismiss"
       },

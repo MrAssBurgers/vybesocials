@@ -158,6 +158,11 @@ function safeRedirectPath(input: unknown, fallback: string): string {
   return s.slice(0, 512);
 }
 
+/** Shown by Stripe next to the subscribe button. */
+const RENEWAL_TERMS = {
+  submit: { message: 'Your subscription renews automatically at the price and interval shown until you cancel. Cancel any time before your next renewal by emailing vybesocial.info@gmail.com.' },
+};
+
 async function assertPlatformCheckout(priceId: string): Promise<void> {
   const snap = await db.collection('business_products').where('stripe_price_id', '==', priceId).limit(1).get();
   // Seller checkout is already unavailable in the storefront. Enforce the
@@ -184,6 +189,7 @@ export const connectV2Checkout = onCall({ secrets: STRIPE_SECRETS }, async (requ
     success_url: `${base}${successPath}`,
     cancel_url: `${base}${cancelPath}`,
     metadata: { uid },
+    ...(mode === 'subscription' ? { custom_text: RENEWAL_TERMS } : {}),
   };
   await assertPlatformCheckout(String(price_id));
   const session = await stripe.checkout.sessions.create(params);
@@ -201,6 +207,7 @@ export const connectV2Subscription = onCall({ secrets: STRIPE_SECRETS }, async (
   await assertPlatformCheckout(String(price_id));
   const session = await stripe.checkout.sessions.create({
     mode: 'subscription',
+    custom_text: RENEWAL_TERMS,
     line_items: [{ price: String(price_id), quantity: 1 }],
     success_url: `${base}${successPath}`,
     cancel_url: `${base}${cancelPath}`,

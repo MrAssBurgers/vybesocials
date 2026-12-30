@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Check, Type } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { FONT_PAIRINGS, FontPairingKey, loadGoogleFonts } from '@/hooks/useApplyThemeFonts';
+import { FONT_PAIRINGS, FontPairingKey, loadThemeFonts } from '@/hooks/useApplyThemeFonts';
 
 interface FontSelectorProps {
   selectedFont: FontPairingKey | null;
@@ -22,7 +22,7 @@ export function FontSelector({ selectedFont, onSelect }: FontSelectorProps) {
       for (let i = 0; i < uniqueFonts.length; i += 4) {
         const batch = uniqueFonts.slice(i, i + 4);
         try {
-          await loadGoogleFonts(batch);
+          await loadThemeFonts(batch);
           setLoadedFonts(prev => new Set([...prev, ...batch]));
         } catch (error) {
           console.error('Failed to load fonts:', error);

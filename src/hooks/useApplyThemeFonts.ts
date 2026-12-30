@@ -1,5 +1,5 @@
 /**
- * Hook to dynamically load and apply custom fonts from Google Fonts
+ * Hook to dynamically load and apply VYBE's self-hosted custom fonts
  * Used by the VYBE Designer to apply user-selected font pairings
  */
 
@@ -123,33 +123,30 @@ export const ANIMATION_PRESETS = {
 
 export type AnimationPresetKey = keyof typeof ANIMATION_PRESETS;
 
-/**
- * Load Google Fonts dynamically
- */
-export function loadGoogleFonts(fonts: string[]): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const uniqueFonts = [...new Set(fonts)];
-    const fontFamilies = uniqueFonts.map(f => f.replace(/ /g, '+')).join('&family=');
-    // `display=swap` ensures the webfont actually appears once loaded.
-    // (Previous `display=optional` caused fonts to never apply on first visit
-    // because the browser stuck with the fallback if the font wasn't cached.)
-    const fontUrl = `https://fonts.googleapis.com/css2?family=${fontFamilies}:wght@300;400;500;600;700;800;900&display=swap`;
+/** `Exo 2` -> `/fonts/exo-2.css`. Every FONT_PAIRINGS family has a file there. */
+export const fontStylesheet = (family: string) => `/fonts/${family.toLowerCase().replace(/ /g, '-')}.css`;
 
-    // Check if already loaded
-    const existingLink = document.querySelector(`link[href*="${fontFamilies}"]`);
-    if (existingLink) {
+/**
+ * Load fonts from VYBE's own hosting. Never load them from a font CDN: that
+ * sends each visitor's IP address to a third party.
+ */
+export async function loadThemeFonts(fonts: string[]): Promise<void> {
+  await Promise.all([...new Set(fonts)].map(family => new Promise<void>((resolve, reject) => {
+    const href = fontStylesheet(family);
+    if (document.querySelector(`link[href="${href}"]`)) {
       resolve();
       return;
     }
-
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = fontUrl;
+    link.href = href;
     link.onload = () => resolve();
-    link.onerror = () => reject(new Error('Failed to load fonts'));
-
+    link.onerror = () => {
+      link.remove();
+      reject(new Error('Failed to load fonts'));
+    };
     document.head.appendChild(link);
-  });
+  })));
 }
 
 /**
@@ -225,7 +222,7 @@ export async function applyFontPairing(pairingKey: FontPairingKey): Promise<void
   if (!pairing) return;
   
   try {
-    await loadGoogleFonts([pairing.body, pairing.display]);
+    await loadThemeFonts([pairing.body, pairing.display]);
     applyFontFamily(pairing.body, pairing.display);
   } catch (error) {
     console.error('Failed to load font pairing:', error);
@@ -242,7 +239,7 @@ export function initializeStoredFonts(): void {
   const storedStyle = localStorage.getItem('vybe-anim-style');
   
   if (storedBody) {
-    loadGoogleFonts([storedBody, storedDisplay || storedBody])
+    loadThemeFonts([storedBody, storedDisplay || storedBody])
       .then(() => applyFontFamily(storedBody, storedDisplay || storedBody))
       .catch(console.error);
   }

@@ -159,6 +159,10 @@ describe('Incomplete seller checkout fails before payment', () => {
     state.queryError = new Error('store unavailable');
     await expect(run(callable, { price_id: 'price_platform' })).rejects.toThrow('store unavailable'); noPaymentActions();
   });
+  it.each([[connectV2Subscription, {}], [connectV2Checkout, { mode: 'subscription' }]])('shows renewal and cancel terms at subscription checkout %#', async (callable, extra) => {
+    await run(callable, { price_id: 'price_platform', ...extra });
+    expect(state.stripe.checkout.sessions.create.mock.calls[0][0].custom_text.submit.message).toMatch(/renews automatically.*Cancel any time/);
+  });
   it.each([connectV2Checkout, connectV2Subscription])('retains existing platform-only checkout', async callable => {
     await expect(run(callable, { price_id: 'price_platform' })).resolves.toMatchObject({ ok: true });
     expect(state.stripe.checkout.sessions.create).toHaveBeenCalledWith(expect.objectContaining({ metadata: { uid: UID } }));

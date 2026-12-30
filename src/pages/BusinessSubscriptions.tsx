@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useBusinessTiers, useMyBusinessSubscription, useSubscribeBusiness, BusinessTier } from '@/hooks/useBusinessSubscriptions';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { RenewalTerms } from '@/components/premium/RenewalTerms';
 import { Badge } from '@/components/ui/badge';
 import { ArrowLeft, Check, Crown, Sparkles, BarChart3, Rocket, Shield } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -144,7 +145,9 @@ export default function BusinessSubscriptions() {
                       )}
                     </ul>
 
+                    {!isCurrentTier && <RenewalTerms id={`renewal-${tier.id}`} planName={tier.name} monthlyPrice={Number(tier.price_monthly)} />}
                     <Button
+                      aria-describedby={!isCurrentTier && Number(tier.price_monthly) > 0 ? `renewal-${tier.id}` : undefined}
                       className="w-full rounded-full"
                       variant={isCurrentTier ? 'outline' : 'default'}
                       disabled={isCurrentTier || subscribe.isPending}

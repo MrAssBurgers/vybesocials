@@ -25,19 +25,11 @@ export function initSentry() {
     dsn,
     release,
     environment: isProd ? 'production' : 'preview',
-    integrations: [
-      Sentry.browserTracingIntegration(),
-      Sentry.replayIntegration({
-        // Privacy-first: never record text or input by default.
-        maskAllText: true,
-        blockAllMedia: true,
-      }),
-    ],
+    // Errors and timings only. Session replay stays out: recording a visit
+    // needs the person's consent first, and VYBE does not ask for it.
+    integrations: [Sentry.browserTracingIntegration()],
     // Performance — sample lightly in prod, fully in preview for debugging.
     tracesSampleRate: isProd ? 0.1 : 1.0,
-    // Replay — only on errors in prod, never on sampled sessions (cost control).
-    replaysSessionSampleRate: 0,
-    replaysOnErrorSampleRate: isProd ? 0.25 : 1.0,
     // Drop noisy/preview-only errors before they cost a quota event.
     beforeSend(event, hint) {
       const msg = (hint?.originalException as Error | undefined)?.message || event.message || '';

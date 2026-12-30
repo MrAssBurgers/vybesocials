@@ -35,7 +35,7 @@ import {
   FontPairingKey,
   ANIMATION_PRESETS,
   AnimationPresetKey,
-  loadGoogleFonts,
+  loadThemeFonts,
   applyFontFamily,
   applyAnimationSettings,
 } from '@/hooks/useApplyThemeFonts';
@@ -377,7 +377,7 @@ export function AIVybeDesigner({ interests = [], onComplete, onSkip }: AIVybeDes
       if (selectedFont) {
         try {
           const fonts = FONT_PAIRINGS[selectedFont];
-          await loadGoogleFonts([fonts.body, fonts.display]);
+          await loadThemeFonts([fonts.body, fonts.display]);
           applyFontFamily(fonts.body, fonts.display);
           theme.fontFamily = fonts.body;
           theme.fontDisplay = fonts.display;

@@ -11,6 +11,7 @@ import { StartingAreaPicker, areaPathFor } from '@/components/home/VybeAreas';
 import { saveAreaPreference, type AreaPreference } from '@/features/move/fitnessDay';
 import { CreatorSuggestions } from '@/components/onboarding/CreatorSuggestions';
 import { ProfileSetup } from '@/components/onboarding/ProfileSetup';
+import { AGE_BLOCKED_MESSAGE, clearSignupBirthday, readSignupBirthday, toDateOnly } from '@/lib/ageGate';
 import { AgeSetup } from '@/components/onboarding/AgeSetup';
 import { AIVybeDesigner } from '@/components/onboarding/AIVybeDesigner';
 import { LegalAcceptance } from '@/components/onboarding/LegalAcceptance';
@@ -218,7 +219,7 @@ function OnboardingFlow({ onInviteNavigate, isInviteMode = false }: OnboardingPr
     avatarPreview: null as string | null,
     avatarFile: null as File | null,
   });
-  const [dateOfBirth, setDateOfBirth] = useState<Date | null>(null);
+  const [dateOfBirth, setDateOfBirth] = useState<Date | null>(readSignupBirthday);
   const [legalAccepted, setLegalAccepted] = useState(false);
   const pendingDesignerRef = useRef(false);
   const leavingOnboarding = useRef(false);
@@ -366,7 +367,7 @@ function OnboardingFlow({ onInviteNavigate, isInviteMode = false }: OnboardingPr
         }
         avatarUrl = attempt.url;
       }
-      const privateDateOfBirth = dateOfBirth?.toISOString().split('T')[0] || '';
+      const privateDateOfBirth = dateOfBirth ? toDateOnly(dateOfBirth) : '';
       if (privateDateOfBirth) {
         await savePrivateProfileDateOfBirth({
           profileId: ensuredProfile.id,
@@ -421,6 +422,7 @@ function OnboardingFlow({ onInviteNavigate, isInviteMode = false }: OnboardingPr
 
   function openStartingArea() {
     leavingOnboarding.current = true;
+    clearSignupBirthday();
     window.dispatchEvent(new CustomEvent('onboarding-completed'));
     if (isInviteMode && onInviteNavigate) {
       onInviteNavigate('home');
@@ -456,7 +458,7 @@ function OnboardingFlow({ onInviteNavigate, isInviteMode = false }: OnboardingPr
     if (!dateOfBirth || age === null || age < 13) {
       setStep(needsUsername ? 2 : 1);
       toast.error(age !== null && age < 13
-        ? 'VYBE is for people 13 and older.'
+        ? AGE_BLOCKED_MESSAGE
         : 'Add your birthday before continuing. You can skip the optional steps after that.');
       return;
     }
@@ -481,7 +483,7 @@ function OnboardingFlow({ onInviteNavigate, isInviteMode = false }: OnboardingPr
       );
 
       await persistOnboardingSkip(user.id, desiredUsername, guard, {
-        dateOfBirth: dateOfBirth.toISOString().split('T')[0],
+        dateOfBirth: toDateOnly(dateOfBirth),
       });
       guard();
       clearSignupUsername();
@@ -532,7 +534,8 @@ function OnboardingFlow({ onInviteNavigate, isInviteMode = false }: OnboardingPr
             />
             {dateOfBirth && ageInYears(dateOfBirth) < 13 && (
               <p role="alert" className="text-center text-sm text-destructive">
-                VYBE is for people 13 and older.
+                {AGE_BLOCKED_MESSAGE}{' '}
+                <a href="/delete-account" className="underline">Delete this account</a>
               </p>
             )}
           </div>
